@@ -1,25 +1,39 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { parseLifebar } from "./parse.ts";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetLifebarBridgeForTests } from "../wasm/lifebar-bridge.ts";
+import { lifebarWasmTestOptions } from "../wasm/lifebar-wasm-test-options.ts";
+import { readLifebar } from "./read.ts";
 
 const testdataDir = path.resolve(import.meta.dirname, "testdata");
-function fixture(name: string): string {
-  return readFileSync(path.join(testdataDir, name), "utf-8");
+function fixture(name: string): Uint8Array {
+  return new Uint8Array(readFileSync(path.join(testdataDir, name)));
 }
 
-describe("parseLifebar", () => {
-  it("parses a well-formed MUGEN-style lifebar file into recognized sections", () => {
-    const text = [
-      "[Files]",
-      "font1 = font.def",
-      "",
-      "[P1 Life Bar]",
-      "pos = 27,17",
-      "range.x = 0, 165",
-    ].join("\n");
+// Wrapped in `new Uint8Array(...)`: see src/wasm/bridge.test.ts.
+function read(text: string) {
+  return readLifebar(
+    new Uint8Array(new TextEncoder().encode(text)),
+    lifebarWasmTestOptions,
+  );
+}
 
-    const result = parseLifebar(text);
+beforeEach(() => {
+  resetLifebarBridgeForTests();
+});
+
+describe("readLifebar", () => {
+  it("reads a well-formed MUGEN-style lifebar file into recognized sections", async () => {
+    const result = await read(
+      [
+        "[Files]",
+        "font1 = font.def",
+        "",
+        "[P1 Life Bar]",
+        "pos = 27,17",
+        "range.x = 0, 165",
+      ].join("\n"),
+    );
 
     expect(result.status).toBe("success");
     if (result.status !== "success") throw new Error("expected success");
@@ -34,36 +48,18 @@ describe("parseLifebar", () => {
     expect(result.warnings).toEqual([]);
   });
 
-  it("parses an Ikemen GO file with a recognized section into the same shape", () => {
-    const text = [
-      "[P2 Power Bar]",
-      "; Ikemen GO extension comment",
-      "anim = 100",
-    ].join("\n");
-
-    const result = parseLifebar(text);
-
-    expect(result.status).toBe("success");
-    if (result.status !== "success") throw new Error("expected success");
-    expect(result.document.sections).toEqual([
-      {
-        name: "P2 Power Bar",
-        entries: [{ key: "anim", value: "100", line: 3 }],
-        line: 1,
-      },
-    ]);
-  });
-
-  it("excludes an unrecognized section from the document and reports it as a warning", () => {
-    const text = [
-      "[Files]",
-      "font1 = font.def",
-      "",
-      "[Debug Overlay]",
-      "enabled = 1",
-    ].join("\n");
-
-    const result = parseLifebar(text);
+  it("excludes an unrecognized section from the document and reports it as a warning", async () => {
+    const result = await read(
+      [
+        "[Files]",
+        "font1 = font.def",
+        "",
+        "[Debug Overlay]",
+        "enabled = 1",
+        "",
+        "[Other Thing]",
+      ].join("\n"),
+    );
 
     expect(result.status).toBe("success");
     if (result.status !== "success") throw new Error("expected success");
@@ -72,20 +68,21 @@ describe("parseLifebar", () => {
     ]);
     expect(result.warnings).toEqual([
       'line 4: unrecognized section "Debug Overlay" skipped.',
+      'line 7: unrecognized section "Other Thing" skipped.',
     ]);
   });
 
-  it("keeps duplicate section names and duplicate keys as separate entries", () => {
-    const text = [
-      "[P1 Face]",
-      "pos = 0,0",
-      "pos = 1,1",
-      "",
-      "[P1 Face]",
-      "pos = 2,2",
-    ].join("\n");
-
-    const result = parseLifebar(text);
+  it("keeps duplicate section names and duplicate keys as separate entries", async () => {
+    const result = await read(
+      [
+        "[P1 Face]",
+        "pos = 0,0",
+        "pos = 1,1",
+        "",
+        "[P1 Face]",
+        "pos = 2,2",
+      ].join("\n"),
+    );
 
     expect(result.status).toBe("success");
     if (result.status !== "success") throw new Error("expected success");
@@ -93,8 +90,29 @@ describe("parseLifebar", () => {
     expect(result.document.sections[0].entries).toHaveLength(2);
   });
 
-  it("returns an explicit empty document for blank/comment-only input", () => {
-    const result = parseLifebar("\n; just a comment\n   \n");
+  it("ends a key at its first space, as Ikemen GO does", async () => {
+    const result = await read("[Files]\np1 . pos = 1");
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") throw new Error("expected success");
+    expect(result.document.sections[0].entries).toEqual([
+      { key: "p1", value: "1", line: 2 },
+    ]);
+  });
+
+  it("reads a stray line without '=' inside a section as a key with an empty value instead of failing the file", async () => {
+    const result = await read("[Files]\nnot a key value line\nsff = fight.sff");
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") throw new Error("expected success");
+    expect(result.document.sections[0].entries).toEqual([
+      { key: "not", value: "", line: 2 },
+      { key: "sff", value: "fight.sff", line: 3 },
+    ]);
+  });
+
+  it("treats a header missing its closing bracket as no header, so the lines after it belong to no section", async () => {
+    const result = await read("[Files\nfont1 = font.def");
 
     expect(result).toEqual({
       status: "success",
@@ -103,92 +121,53 @@ describe("parseLifebar", () => {
     });
   });
 
-  it("errors on a malformed section header missing its closing bracket", () => {
-    const result = parseLifebar("[Files\nfont1 = font.def");
-
-    expect(result).toEqual({
-      status: "error",
-      message: 'line 1: malformed section header (missing closing "]").',
-    });
-  });
-
-  it("ignores content that appears before any section header instead of erroring, the same as an unrecognized section's own body", () => {
-    const result = parseLifebar(
-      "============================================\nCredits banner, no leading semicolon\n[Files]\nfont1 = font.def",
-    );
-
-    expect(result).toEqual({
+  it("returns an explicit empty document for empty or comment-only input", async () => {
+    expect(await read("")).toEqual({
       status: "success",
-      document: {
-        sections: [
-          {
-            name: "Files",
-            line: 3,
-            entries: [{ key: "font1", value: "font.def", line: 4 }],
-          },
-        ],
-      },
+      document: { sections: [] },
+      warnings: [],
+    });
+    expect(await read("\n; just a comment\n   \n")).toEqual({
+      status: "success",
+      document: { sections: [] },
       warnings: [],
     });
   });
 
-  it("errors on a line that is neither a section header nor a key/value pair inside a recognized section", () => {
-    const result = parseLifebar("[Files]\nnot a key value line");
+  it("reports an error reported by the module as an error status", async () => {
+    const result = await readLifebar(
+      "not bytes" as unknown as Uint8Array,
+      lifebarWasmTestOptions,
+    );
 
     expect(result).toEqual({
       status: "error",
-      message:
-        'line 2: expected a "key = value" pair inside section "Files", found "not a key value line".',
+      message: expect.stringContaining("OpenKakutouLifebar.document"),
     });
   });
 
-  it("ignores non-key=value body lines inside an unrecognized section instead of erroring — the real MUGEN '[Begin Action N]' embedded animation shape", () => {
-    const text = [
-      "[Files]",
-      "sff = fight.sff",
-      "",
-      "; Gear 1",
-      "[Begin Action 170]",
-      "11,3, 0,0, 1080, , A, 1,1,0",
-      "Interpolate Angle",
-      "11,3, 0,0, 1, , A, 1,1,-359",
-      "",
-      "[P1 Life Bar]",
-      "pos = 27,17",
-    ].join("\n");
-
-    const result = parseLifebar(text);
-
-    expect(result.status).toBe("success");
-    if (result.status !== "success") throw new Error("expected success");
-    expect(result.document.sections.map((section) => section.name)).toEqual([
-      "Files",
-      "P1 Life Bar",
-    ]);
-    expect(result.warnings).toEqual([
-      'line 5: unrecognized section "Begin Action 170" skipped.',
-    ]);
+  it("rejects when the WASM module cannot be brought up", async () => {
+    await expect(
+      readLifebar(new Uint8Array(), {
+        fetchWasmExecSource: async () => {
+          throw new Error("assets missing");
+        },
+      }),
+    ).rejects.toThrow("assets missing");
   });
 });
 
 // Fixture-driven compatibility against real, hand-authored community files
-// (backlog item 006) — every test above uses small synthetic text; these
-// validate the same parser against real MUGEN/Ikemen GO packs, which carry
-// quirks synthetic fixtures don't think to cover. See testdata/README.md
-// for what each fixture is and where it came from.
-//
-// Both real fixtures now recognize the modern, generic Ikemen GO section
-// names (`Lifebar`, `Powerbar`, `WinIcon`, and mode-variant forms like
-// `Simul_3P Lifebar`) alongside `Files`/`Combo` — backlog item 010 taught
-// known-sections.ts this real-world naming convention. `Info`, `FightFx`,
-// each embedded `Begin Action N` animation block, and the GMS-only
-// `Guardbar`/`Stunbar` families stay unrecognized on purpose (out of this
-// app's scope, or — for Guardbar/Stunbar — not part of item 010's scoped
-// family list). These shared sections are not yet split per player/team
-// (that's backlog item 011, which depends on this one).
-describe("parseLifebar — real-file fixtures (item 006)", () => {
-  it("parses a real classic-MUGEN-convention pack, asserting its actual recognized structure", () => {
-    const result = parseLifebar(fixture("mfj2-classic-mugen-fixture.def"));
+// (backlog item 006), now read through the shared lifebar library. See
+// testdata/README.md for what each fixture is and where it came from.
+// `Info`, `FightFx`, embedded `Begin Action N` animation blocks and the
+// `Guardbar`/`Stunbar` families stay unrecognized on purpose.
+describe("readLifebar — real-file fixtures (item 006)", () => {
+  it("reads a real classic-MUGEN-convention pack, asserting its actual recognized structure", async () => {
+    const result = await readLifebar(
+      fixture("mfj2-classic-mugen-fixture.def"),
+      lifebarWasmTestOptions,
+    );
 
     expect(result.status).toBe("success");
     if (result.status !== "success") throw new Error("expected success");
@@ -219,9 +198,6 @@ describe("parseLifebar — real-file fixtures (item 006)", () => {
       { key: "common.snd", value: "snd/common.snd", line: 23 },
     ]);
 
-    // The Combo family's real position/text entries — concrete evidence
-    // the parser reads actual per-team layout data correctly, not just
-    // that it "didn't throw".
     const combo = result.document.sections[3];
     expect(combo.line).toBe(217);
     expect(combo.entries).toEqual([
@@ -241,9 +217,6 @@ describe("parseLifebar — real-file fixtures (item 006)", () => {
       { key: "team2.displaytime", value: "90", line: 233 },
     ]);
 
-    // `Info` and each embedded `Begin Action N` animation block stay
-    // unrecognized on purpose — out of this app's scope regardless of
-    // naming convention.
     expect(result.warnings).toEqual([
       'line 3: unrecognized section "Info" skipped.',
       'line 104: unrecognized section "Begin Action 111" skipped.',
@@ -255,8 +228,11 @@ describe("parseLifebar — real-file fixtures (item 006)", () => {
     ]);
   });
 
-  it("parses a real Ikemen GO pack with genuine GO-only extensions, asserting its actual recognized structure", () => {
-    const result = parseLifebar(fixture("gms-ikemen-go-fixture.def"));
+  it("reads a real Ikemen GO pack with genuine GO-only extensions, asserting its actual recognized structure", async () => {
+    const result = await readLifebar(
+      fixture("gms-ikemen-go-fixture.def"),
+      lifebarWasmTestOptions,
+    );
 
     expect(result.status).toBe("success");
     if (result.status !== "success") throw new Error("expected success");
@@ -282,13 +258,10 @@ describe("parseLifebar — real-file fixtures (item 006)", () => {
       { key: "fightfx.sff", value: "fightfx.sff", line: 15 },
       { key: "fightfx.air", value: "fightfx.air", line: 16 },
       { key: "common.snd", value: "common.snd", line: 17 },
-      // A real inline `; comment` after the value is stripped like any
-      // other — this pack's own "new ikemen fx" note doesn't leak in.
+      // A real inline `; comment` after the value is stripped.
       { key: "fx1", value: "gofx.def", line: 18 },
     ]);
 
-    // Spot-check real per-team position/formatting entries rather than
-    // the full 30-entry array — still real values, not synthetic ones.
     const combo = result.document.sections[4];
     expect(combo.line).toBe(214);
     expect(combo.entries).toHaveLength(30);
@@ -308,9 +281,6 @@ describe("parseLifebar — real-file fixtures (item 006)", () => {
       line: 249,
     });
 
-    // `Info`, `FightFx` and the guard-gauge/stun-gauge families
-    // (`Guardbar`, `Stunbar`) stay unrecognized on purpose — out of this
-    // app's scope (item 010 deliberately doesn't cover them).
     expect(result.warnings).toEqual([
       'line 3: unrecognized section "Info" skipped.',
       'line 21: unrecognized section "FightFx" skipped.',
@@ -319,8 +289,11 @@ describe("parseLifebar — real-file fixtures (item 006)", () => {
     ]);
   });
 
-  it("parses a real Ikemen GO pack using the modern generic section-naming convention, recognizing every in-scope family (backlog item 010)", () => {
-    const result = parseLifebar(fixture("vhd-ikemen-go-fixture.def"));
+  it("reads a real Ikemen GO pack using the modern generic section-naming convention, recognizing every in-scope family (backlog item 010)", async () => {
+    const result = await readLifebar(
+      fixture("vhd-ikemen-go-fixture.def"),
+      lifebarWasmTestOptions,
+    );
 
     expect(result.status).toBe("success");
     if (result.status !== "success") throw new Error("expected success");
@@ -343,8 +316,6 @@ describe("parseLifebar — real-file fixtures (item 006)", () => {
       "WinIcon",
     ]);
 
-    // `Info`, `FightFx` and each embedded `Begin Action N` animation block
-    // stay unrecognized on purpose — out of this app's scope.
     expect(result.warnings).toEqual([
       'line 9: unrecognized section "Info" skipped.',
       'line 24: unrecognized section "FightFx" skipped.',
@@ -354,12 +325,17 @@ describe("parseLifebar — real-file fixtures (item 006)", () => {
     ]);
   });
 
-  it("errors on a real-world fixture deliberately truncated mid-section-header, the same as a corrupted/interrupted download", () => {
-    const result = parseLifebar(fixture("truncated-real-fixture.def"));
+  it("reads a real fixture truncated mid-section-header as Ikemen GO does, keeping the sections before the cut", async () => {
+    const result = await readLifebar(
+      fixture("truncated-real-fixture.def"),
+      lifebarWasmTestOptions,
+    );
 
-    expect(result).toEqual({
-      status: "error",
-      message: 'line 15: malformed section header (missing closing "]").',
-    });
+    expect(result.status).toBe("success");
+    if (result.status !== "success") throw new Error("expected success");
+    const files = result.document.sections[0];
+    expect(files.name).toBe("Files");
+    expect(files.line).toBe(10);
+    expect(files.entries).toHaveLength(3);
   });
 });

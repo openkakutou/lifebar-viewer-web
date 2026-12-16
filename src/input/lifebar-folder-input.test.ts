@@ -1,10 +1,25 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetLifebarBridgeForTests } from "../wasm/lifebar-bridge.ts";
+import { lifebarWasmTestOptions } from "../wasm/lifebar-wasm-test-options.ts";
 import type { GatheredFile } from "./folder-entries.ts";
 import {
+  type LifebarFolderInputOptions,
   loadLifebarFromChosenEntry,
   loadLifebarFromFolderFiles,
   resolveCandidates,
 } from "./lifebar-folder-input.ts";
+
+// Wrapped in `new Uint8Array(...)`: see src/wasm/bridge.test.ts.
+function defFileOptions(text: string): LifebarFolderInputOptions {
+  return {
+    readFileBytes: async () => new Uint8Array(new TextEncoder().encode(text)),
+    bridgeOptions: lifebarWasmTestOptions,
+  };
+}
+
+beforeEach(() => {
+  resetLifebarBridgeForTests();
+});
 
 function entry(relativePath: string, contents = "x"): GatheredFile {
   return {
@@ -46,9 +61,10 @@ describe("loadLifebarFromFolderFiles", () => {
   it("reads and parses the sole candidate on success", async () => {
     const fightDef = entry("pack/fight.def", "[Files]\nfont1 = font.def");
 
-    const result = await loadLifebarFromFolderFiles([fightDef], {
-      readFileText: async () => "[Files]\nfont1 = font.def",
-    });
+    const result = await loadLifebarFromFolderFiles(
+      [fightDef],
+      defFileOptions("[Files]\nfont1 = font.def"),
+    );
 
     expect(result).toEqual({
       status: "success",
@@ -69,7 +85,7 @@ describe("loadLifebarFromFolderFiles", () => {
 
   it("passes through no-files without attempting to read anything", async () => {
     const result = await loadLifebarFromFolderFiles([], {
-      readFileText: async () => {
+      readFileBytes: async () => {
         throw new Error("should not be called");
       },
     });
@@ -79,7 +95,7 @@ describe("loadLifebarFromFolderFiles", () => {
 
   it("passes through no-candidate without attempting to read anything", async () => {
     const result = await loadLifebarFromFolderFiles([entry("pack/font.fnt")], {
-      readFileText: async () => {
+      readFileBytes: async () => {
         throw new Error("should not be called");
       },
     });
@@ -92,7 +108,7 @@ describe("loadLifebarFromFolderFiles", () => {
     const second = entry("pack/alt/fight2.def");
 
     const result = await loadLifebarFromFolderFiles([first, second], {
-      readFileText: async () => {
+      readFileBytes: async () => {
         throw new Error("should not be called");
       },
     });
@@ -107,7 +123,7 @@ describe("loadLifebarFromFolderFiles", () => {
     const fightDef = entry("pack/fight.def");
 
     const result = await loadLifebarFromFolderFiles([fightDef], {
-      readFileText: async () => {
+      readFileBytes: async () => {
         throw new Error("disk gremlin");
       },
     });
@@ -119,18 +135,47 @@ describe("loadLifebarFromFolderFiles", () => {
     });
   });
 
-  it("reports a parse-error naming the file that failed to parse", async () => {
+  it("reports a parse-error naming the file when the lifebar WASM module cannot be brought up", async () => {
     const fightDef = entry("pack/fight.def");
 
     const result = await loadLifebarFromFolderFiles([fightDef], {
-      readFileText: async () => "[Files]\nnot a valid line",
+      readFileBytes: async () => new Uint8Array(),
+      bridgeOptions: {
+        fetchWasmExecSource: async () => {
+          throw new Error("assets missing");
+        },
+      },
     });
 
     expect(result).toEqual({
       status: "parse-error",
       fileName: "fight.def",
-      message:
-        'line 2: expected a "key = value" pair inside section "Files", found "not a valid line".',
+      message: "assets missing",
+    });
+  });
+
+  it("reads a file Ikemen GO reads even though the old parser refused it (stray line, unclosed header)", async () => {
+    const fightDef = entry("pack/fight.def");
+
+    const result = await loadLifebarFromFolderFiles(
+      [fightDef],
+      defFileOptions("[Files]\nnot a key value line\n[Combo\nteam1.pos = 1,2"),
+    );
+
+    expect(result).toEqual({
+      status: "success",
+      fileName: "fight.def",
+      relativePath: "pack/fight.def",
+      document: {
+        sections: [
+          {
+            name: "Files",
+            entries: [{ key: "not", value: "", line: 2 }],
+            line: 1,
+          },
+        ],
+      },
+      warnings: [],
     });
   });
 });
@@ -139,9 +184,10 @@ describe("loadLifebarFromChosenEntry", () => {
   it("reads and parses a specific entry directly, e.g. after a multi-candidate pick", async () => {
     const chosen = entry("pack/alt/fight2.def");
 
-    const result = await loadLifebarFromChosenEntry(chosen, {
-      readFileText: async () => "[Round Time]\nvalue = 99",
-    });
+    const result = await loadLifebarFromChosenEntry(
+      chosen,
+      defFileOptions("[Round Time]\nvalue = 99"),
+    );
 
     expect(result).toEqual({
       status: "success",

@@ -9,9 +9,10 @@ flowchart TD
     view["input/lifebar-folder-input-view.ts\n(folder picker + drop zone UI)"]
     entries["input/folder-entries.ts\n(gather files: webkitdirectory / drag-drop walk)"]
     candidates["input/candidate-files.ts\n(filter to .def / .sff files)"]
-    orchestration["input/lifebar-folder-input.ts\n(resolve candidate, read, parse)"]
+    orchestration["input/lifebar-folder-input.ts\n(resolve candidate, read bytes, read lifebar)"]
     sheetOrchestration["input/sprite-sheet-folder-input.ts\n(resolve candidate, read, decode)"]
-    parse["lifebar/parse.ts\n(parseLifebar)"]
+    read["lifebar/read.ts\n(readLifebar: keep known sections, warn on the rest)"]
+    lifebarWasm["wasm/lifebar-bridge.ts\n(lifebar WASM bridge)"]
     known["lifebar/known-sections.ts\n(recognized section names)"]
     document["lifebar/document.ts\n(data model)"]
     store["document/lifebar-document-store.ts\n(in-memory loaded document)"]
@@ -38,9 +39,12 @@ flowchart TD
     orchestration --> candidates
     sheetOrchestration --> candidates
     candidates --> entries
-    orchestration --> parse
-    parse --> known
-    parse --> document
+    orchestration --> read
+    orchestration --> sheetOrchestration
+    read --> lifebarWasm
+    read --> known
+    read --> document
+    lifebarWasm --> document
     sheetOrchestration --> wasm
     view --> store
     view --> sheetStore
@@ -58,10 +62,11 @@ flowchart TD
 - `input/lifebar-folder-input-view.ts` renders the folder picker (`<input webkitdirectory>` + a drag-and-drop zone), the multi-candidate selection prompt, and the status region. It is the only module that touches the DOM. Once the lifebar itself loads, it also resolves the sprite sheet from the same gathered folder listing — see "Data flow: resolving the sprite sheet" below.
 - `input/folder-entries.ts` gathers `File`s (with a path relative to the selected folder) from either input path: a flat `FileList` from the directory picker, or a recursive `FileSystemEntry` walk for a dropped folder.
 - `input/candidate-files.ts` filters gathered files down to plausible lifebar files (`.def`) or sprite sheets (`.sff`), by extension.
-- `input/lifebar-folder-input.ts` is the pure orchestration layer: decide what to do with the gathered files (auto-load the sole candidate, ask the user among several, or report no-files/no-candidate), then read and parse the chosen one.
+- `input/lifebar-folder-input.ts` is the pure orchestration layer: decide what to do with the gathered files (auto-load the sole candidate, ask the user among several, or report no-files/no-candidate), then read the chosen file's bytes (`readFileAsBytes`, shared with `input/sprite-sheet-folder-input.ts`) and hand them to `lifebar/read.ts`. A lifebar WASM module that fails to start is reported as a `parse-error` naming the file.
 - `input/sprite-sheet-folder-input.ts` is the sprite sheet equivalent: filter the same gathered files to `.sff` candidates, then read and decode the sole one via `wasm/bridge.ts` — see `.vibe/decisions/003-sprite-sheet-resolved-from-the-same-folder-no-separate-picker.md` for why this reuses the lifebar's own folder listing instead of a second picker.
 - `wasm/bridge.ts` (with `wasm/types.ts`) is the bridge to the sibling `sff` library's WebAssembly build: loads `wasm_exec.js` + `sff.wasm` (downloaded via `scripts/download-wasm.mjs`, `npm run wasm:download`, never committed) and exposes typed `loadSpriteSheet`/`resolveSpritePixels` wrappers.
-- `lifebar/parse.ts` parses `.def`-style text into a `LifebarDocument`, using `lifebar/known-sections.ts` to decide which sections are modeled versus reported as a skip warning. `lifebar/document.ts` defines the data model.
+- `wasm/lifebar-bridge.ts` is a second, independent bridge, to the shared `lifebar` library's WebAssembly build: loads `wasm_exec.js` + `lifebar.wasm` from `public/wasm/lifebar/` (downloaded via `scripts/download-lifebar-wasm.mjs`, `npm run wasm:download:lifebar`, never committed — a separate folder because each module ships its own `wasm_exec.js`) and exposes `readLifebarDocument`, a typed wrapper around the global `OpenKakutouLifebar.document`. It returns every section the library finds, following Ikemen GO's reading rules, or the module's error; a module that cannot be brought up rejects instead. Its readiness is memoized separately from `wasm/bridge.ts`'s, and a failed start-up is retried on the next call.
+- `lifebar/read.ts` (`readLifebar`) turns that raw document into the app's `LifebarDocument`: it keeps the sections `lifebar/known-sections.ts` recognizes and reports every other one as a line-numbered skip warning — see `.vibe/decisions/012-lifebar-read-through-shared-library-document.md` and `002`. The app has no `.def` parser of its own. `lifebar/document.ts` defines the data model, which is the shape of the library's output.
 - `document/lifebar-document-store.ts` holds the currently loaded lifebar document in memory; `document/sff-sprite-sheet-store.ts` holds the currently resolved sprite sheet (file name, raw bytes, decoded metadata) — read by `elements/elements-panel.ts`.
 - `elements/element-layout.ts` is pure logic (no DOM): computes where each recognized section draws, from its own raw `pos`/`N.spr`/`N.offset` entries, and resolves each `N.spr` layer against the loaded sprite sheet's metadata into one of three states (no sheet yet, invalid reference, resolved) — see `.vibe/decisions/004-element-layout-convention-and-placeholder-states.md`. A section whose entries carry a `p1.`/`p2.` key prefix (a shared Ikemen GO section holding both players' data at once) is split by `computeSectionElementLayouts` into two `ElementLayout`s, one per player, computed from only that player's own entries with the prefix stripped; a section mixing prefixed and unprefixed layout-relevant entries, or with only one player's prefix present, becomes a single element flagged with an `issue` instead of a guessed layout — see `.vibe/decisions/009-shared-section-per-player-split-and-malformed-state.md`.
 - `elements/elements-panel.ts` renders the element list and a fixed `640×480` canvas preview: batch-decodes every resolved layer's pixels via `wasm/bridge.ts` and draws them at their computed position, with a per-element DOM overlay (not a canvas redraw) carrying the selection highlight and any unresolved/no-sprite/waiting-for-sheet state.
@@ -78,7 +83,8 @@ sequenceDiagram
     participant View as lifebar-folder-input-view.ts
     participant Entries as folder-entries.ts
     participant Orchestration as lifebar-folder-input.ts
-    participant Parser as lifebar/parse.ts
+    participant Reader as lifebar/read.ts
+    participant LifebarBridge as wasm/lifebar-bridge.ts
     participant Store as lifebar-document-store.ts
 
     User->>View: pick/drop a folder
@@ -87,8 +93,10 @@ sequenceDiagram
     View->>Orchestration: loadLifebarFromFolderFiles(files)
     Orchestration->>Orchestration: resolveCandidates (0/1/many .def files)
     alt exactly one candidate
-        Orchestration->>Parser: parseLifebar(text)
-        Parser-->>Orchestration: document + warnings
+        Orchestration->>Reader: readLifebar(bytes)
+        Reader->>LifebarBridge: readLifebarDocument(bytes)
+        LifebarBridge-->>Reader: every section (or module error)
+        Reader-->>Orchestration: known sections + warnings for the rest
         Orchestration-->>View: success result
         View->>Store: setLifebarDocument(...)
     else several candidates
@@ -96,13 +104,13 @@ sequenceDiagram
         View->>User: show a radiogroup of candidates
         User->>View: pick one + confirm
         View->>Orchestration: loadLifebarFromChosenEntry(entry)
-    else none found / read or parse failed
+    else none found / read failed / module error or module failed to start
         Orchestration-->>View: error result
         View->>User: show a status message naming the cause
     end
 ```
 
-Every step above is a plain function call — nothing here is async infrastructure (no worker, no network). The only genuinely asynchronous parts are reading a `File`'s contents (`FileReader`) and, on the drag-and-drop path, walking a dropped directory's entries (`FileSystemDirectoryReader.readEntries`, which the spec requires calling repeatedly until it returns empty).
+Every step above is a plain function call — nothing here is async infrastructure (no worker). The asynchronous parts are reading a `File`'s bytes (`FileReader`), the first lifebar read fetching and instantiating the lifebar WASM module (memoized afterwards; the `OpenKakutouLifebar.document` call itself is synchronous), and, on the drag-and-drop path, walking a dropped directory's entries (`FileSystemDirectoryReader.readEntries`, which the spec requires calling repeatedly until it returns empty).
 
 ## Data flow: resolving the sprite sheet
 

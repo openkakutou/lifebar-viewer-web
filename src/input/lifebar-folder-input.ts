@@ -1,13 +1,15 @@
 // Combines candidate detection (candidate-files.ts) with reading and
-// parsing (../lifebar/parse.ts) into the folder-input pipeline: resolve
+// parsing (../lifebar/read.ts) into the folder-input pipeline: resolve
 // which candidate file to use (auto-pick if there's exactly one, otherwise
 // ask), then read and parse it. Mirrors `lifebar-editor`'s own single-file
 // `lifebar-file-input.ts` shape, extended with the candidate-resolution
 // step this app's folder-only input needs.
 import type { LifebarDocument } from "../lifebar/document.ts";
-import { parseLifebar } from "../lifebar/parse.ts";
+import { readLifebar } from "../lifebar/read.ts";
+import type { LifebarBridgeOptions } from "../wasm/lifebar-bridge.ts";
 import { findCandidateLifebarFiles } from "./candidate-files.ts";
 import type { GatheredFile } from "./folder-entries.ts";
+import { readFileAsBytes } from "./sprite-sheet-folder-input.ts";
 
 export type CandidateResolution =
   | { status: "no-files" }
@@ -50,33 +52,11 @@ export type LifebarFolderInputResult =
   | { status: "read-error"; fileName: string; message: string }
   | { status: "parse-error"; fileName: string; message: string };
 
-/**
- * Reads a File's text via `FileReader` rather than `Blob#text()` — the
- * pinned jsdom version's `Blob` implementation is incomplete, the same
- * real-browser/jsdom parity reason every other OpenKakutou app's file
- * input uses `FileReader` instead.
- */
-export function readFileAsText(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result;
-      if (typeof result === "string") {
-        resolve(result);
-      } else {
-        reject(new Error("FileReader did not return text"));
-      }
-    };
-    reader.onerror = () => {
-      reject(reader.error ?? new Error("failed to read file"));
-    };
-    reader.readAsText(file);
-  });
-}
-
 export interface LifebarFolderInputOptions {
-  /** Reads a File's text content. Defaults to `readFileAsText`; injectable for testing. */
-  readFileText?: (file: File) => Promise<string>;
+  /** Reads a File's bytes. Defaults to `readFileAsBytes`; injectable for testing. */
+  readFileBytes?: (file: File) => Promise<Uint8Array>;
+  /** Forwarded to the lifebar WASM bridge; injectable for testing. */
+  bridgeOptions?: LifebarBridgeOptions;
 }
 
 /** Reads and parses a single already-chosen candidate entry. */
@@ -84,12 +64,12 @@ export async function loadLifebarFromChosenEntry(
   entry: GatheredFile,
   options: LifebarFolderInputOptions = {},
 ): Promise<LifebarFolderInputResult> {
-  const readFileText = options.readFileText ?? readFileAsText;
+  const readFileBytes = options.readFileBytes ?? readFileAsBytes;
   const fileName = entry.file.name;
 
-  let text: string;
+  let bytes: Uint8Array;
   try {
-    text = await readFileText(entry.file);
+    bytes = await readFileBytes(entry.file);
   } catch (err) {
     return {
       status: "read-error",
@@ -98,7 +78,17 @@ export async function loadLifebarFromChosenEntry(
     };
   }
 
-  const parsed = parseLifebar(text);
+  let parsed: Awaited<ReturnType<typeof readLifebar>>;
+  try {
+    parsed = await readLifebar(bytes, options.bridgeOptions);
+  } catch (err) {
+    // The lifebar WASM module itself could not be brought up.
+    return {
+      status: "parse-error",
+      fileName,
+      message: err instanceof Error ? err.message : String(err),
+    };
+  }
   if (parsed.status === "error") {
     return { status: "parse-error", fileName, message: parsed.message };
   }

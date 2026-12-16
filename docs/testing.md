@@ -12,24 +12,29 @@ npm run test:watch   # watch mode
 Vitest, `jsdom` environment. Test files are co-located with the source they
 test (`*.test.ts` next to the file it covers).
 
-## Parser tests: inline synthetic text, plus a real-file fixture corpus
+## Lifebar reading tests: inline synthetic text, plus a real-file fixture corpus
 
-`src/lifebar/parse.test.ts` and `src/lifebar/known-sections.test.ts`
-exercise the parser directly against inline text fixtures (no external
-`.def` files needed) — the parser is a pure function with no I/O, so its
-test suite pins exact section/entry output (including line numbers) for
-well-formed input, and exact line-numbered error messages for malformed
-input, rather than only asserting "it didn't throw."
+`src/lifebar/read.test.ts` exercises `readLifebar` against inline text
+fixtures (encoded to bytes, no external `.def` files needed), through the
+real downloaded `lifebar` WASM module rather than a mock. It pins exact
+section/entry output (including line numbers) and the warning emitted for
+each unrecognized section, plus the Ikemen GO reading rules the library
+follows: a key ends at its first space, a stray line without `=` becomes a
+key with an empty value instead of failing the file, and a header missing
+its closing `]` is no header at all. It also covers an empty or
+comment-only file (an explicit empty document), a module-reported error
+(an `error` status), and a module that cannot be brought up (a rejection).
+`src/lifebar/known-sections.test.ts` covers the recognized section names
+on their own.
 
-`parse.test.ts` additionally runs the same parser against real, trimmed
-MUGEN/Ikemen GO community lifebar files under `src/lifebar/testdata/`
-(read via Node `fs`, same pattern as the WASM bridge's fixtures below) —
-real files carry quirks a hand-typed fixture doesn't think to cover (mixed
-CRLF/LF line endings, already-corrupted comment encoding, a real
-Ikemen-GO-only section). One fixture is deliberately truncated
-mid-section-header to prove the parser's existing error path handles a
-real-world failure mode (an interrupted folder read), not just a
-hand-crafted one. See `src/lifebar/testdata/README.md` for what each real
+`read.test.ts` additionally reads real, trimmed MUGEN/Ikemen GO community
+lifebar files under `src/lifebar/testdata/` (read via Node `fs`) and
+asserts their actual recognized structure — real files carry quirks a
+hand-typed fixture doesn't think to cover (mixed CRLF/LF line endings,
+already-corrupted comment encoding, a real Ikemen-GO-only section). One
+fixture is deliberately truncated mid-section-header (an interrupted
+folder read); it is read the way Ikemen GO reads it, keeping the sections
+before the cut. See `src/lifebar/testdata/README.md` for what each real
 fixture is and where it came from.
 
 ## Folder gathering is tested against plain mock objects, not real jsdom APIs
@@ -42,24 +47,42 @@ interface it actually calls (`EntryLike`, `DirectoryReaderLike`), so
 `folder-entries.test.ts` builds plain mock objects matching that shape
 instead of needing jsdom to implement the real thing.
 
-## The WASM bridge is tested against a real, downloaded build
+## The WASM bridges are tested against real, downloaded builds
 
 `src/wasm/bridge.test.ts` doesn't mock the `sff` WASM module — it fetches
 the real `wasm_exec.js`/`sff.wasm` from `public/wasm/` (via injected
 Node-`fs` reads, since there's no running dev server under jsdom) and
 decodes a real fixture file (`src/wasm/testdata/v1-basic.sff`, copied from
-`sff`'s own test data). Run `npm run wasm:download -- <version>` before
-running the suite, or these tests fail on a missing file rather than
-silently skip.
+`sff`'s own test data).
+
+`src/wasm/lifebar-bridge.test.ts` does the same for the `lifebar` module,
+from `public/wasm/lifebar/`, through the shared Node-backed options in
+`src/wasm/lifebar-wasm-test-options.ts` (also used by `read.test.ts`,
+`lifebar-folder-input.test.ts`, `lifebar-folder-input-view.test.ts` and
+`main.test.ts`). It covers the raw document returned
+(every section, 1-indexed lines), a failed fetch that rejects and then
+recovers on a later call, and both modules loaded in the same process in
+either order — each ships its own `wasm_exec.js` assigning the same `Go`
+global. `resetLifebarBridgeForTests` clears the memoized instantiation
+between tests.
+
+Run `npm run wasm:download -- <version>` and
+`npm run wasm:download:lifebar -- <version>` before running the suite, or
+these tests fail on a missing file rather than silently skip. CI runs both
+downloads, with the pinned versions, before `Test`.
+
+`scripts/download-lifebar-wasm.test.mjs` checks that the lifebar entry
+downloads the `lifebar.wasm`/`wasm_exec.js` assets from
+`openkakutou/lifebar` into its own directory, so the `sff` `wasm_exec.js`
+is never overwritten.
 
 ## jsdom gaps worked around in tests
 
 The project's pinned `jsdom` version's `Blob` implementation is
-incomplete. `src/input/lifebar-folder-input.ts` reads `File` contents via
-`FileReader#readAsText`, and `src/input/sprite-sheet-folder-input.ts` via
-`FileReader#readAsArrayBuffer` — neither uses `Blob#text()`/`#arrayBuffer()`,
-both of which behave identically under jsdom and in a real browser via
-`FileReader` instead.
+incomplete. Both the lifebar file and the sprite sheet are read as bytes
+via `readFileAsBytes` (`src/input/sprite-sheet-folder-input.ts`), which
+uses `FileReader#readAsArrayBuffer` rather than `Blob#arrayBuffer()` — it
+behaves identically under jsdom and in a real browser.
 
 A drop event's `dataTransfer` is stubbed with `Object.defineProperty` in
 `lifebar-folder-input-view.test.ts` rather than built through jsdom's own
@@ -73,12 +96,15 @@ the selection from a `"click"` listener instead, the same workaround
 
 ## Testable-by-construction patterns
 
-The read effect (`LifebarFolderInputOptions.readFileText`,
+The read effect (`LifebarFolderInputOptions.readFileBytes`,
 `SpriteSheetFolderInputOptions.readFileBytes`), the drag-and-drop
-entry-walking effect, and the sprite sheet's own WASM-loading effect
+entry-walking effect, the lifebar module's fetches
+(`LifebarFolderInputOptions.bridgeOptions`, forwarded to
+`wasm/lifebar-bridge.ts`), and the sprite sheet's own WASM-loading effect
 (`SpriteSheetFolderInputOptions.loadSpriteSheet`) are the real
 implementations by default, overridable in tests — used to exercise the
-read-error/setup-error/parse-error paths without an actual unreadable
+read-error/setup-error/parse-error paths (including a lifebar module that
+fails to start, reported as a parse error) without an actual unreadable
 `File`, a missing WASM build, or a real corrupt `.sff` file, and to
 simulate a dropped folder's contents without a real browser drag gesture.
 
@@ -136,7 +162,7 @@ per the org-wide rationale in roadmap's
 - The fixture (`tests/visual/fixtures/lifebar-pack/`) pairs a small,
   purpose-authored `.def` with a byte-for-byte copy of the project's
   existing real `v1-basic.sff` fixture, so the suite drives the real
-  parse → layout → WASM decode → canvas draw pipeline instead of mocking
+  lifebar read → layout → WASM decode → canvas draw pipeline instead of mocking
   any of it — see `.vibe/decisions/010-visual-regression-fixture-uses-real-sprite-decode.md`
   for why a full real community pack wasn't vendored instead.
 - The app is served via the plain `vite` dev server (`webServer` in

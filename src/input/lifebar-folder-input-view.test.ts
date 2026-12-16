@@ -1,6 +1,21 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
+import { resetLifebarBridgeForTests } from "../wasm/lifebar-bridge.ts";
+import { lifebarWasmTestOptions } from "../wasm/lifebar-wasm-test-options.ts";
 import { renderLifebarFolderInput } from "./lifebar-folder-input-view.ts";
+import type { LifebarFolderInputOptions } from "./lifebar-folder-input.ts";
+
+// Wrapped in `new Uint8Array(...)`: see src/wasm/bridge.test.ts.
+function defFileOptions(text: string): LifebarFolderInputOptions {
+  return {
+    readFileBytes: async () => new Uint8Array(new TextEncoder().encode(text)),
+    bridgeOptions: lifebarWasmTestOptions,
+  };
+}
+
+beforeEach(() => {
+  resetLifebarBridgeForTests();
+});
 
 function makeFile(name: string, contents = "x"): File {
   return new File([contents], name);
@@ -74,7 +89,7 @@ describe("renderLifebarFolderInput", () => {
     const root = document.createElement("div");
     renderLifebarFolderInput(root, {
       onLoaded,
-      fileOptions: { readFileText: async () => "[Files]\nfont1 = font.def" },
+      fileOptions: { ...defFileOptions("[Files]\nfont1 = font.def") },
     });
 
     await selectViaPicker(root, [
@@ -103,7 +118,7 @@ describe("renderLifebarFolderInput", () => {
     renderLifebarFolderInput(root, {
       onLoaded: vi.fn(),
       fileOptions: {
-        readFileText: async () => "[Debug Overlay]\nenabled = 1",
+        ...defFileOptions("[Debug Overlay]\nenabled = 1"),
       },
     });
 
@@ -140,7 +155,7 @@ describe("renderLifebarFolderInput", () => {
     const root = document.createElement("div");
     renderLifebarFolderInput(root, {
       onLoaded,
-      fileOptions: { readFileText: async () => "[Round Time]\nvalue = 1" },
+      fileOptions: { ...defFileOptions("[Round Time]\nvalue = 1") },
     });
 
     await selectViaPicker(root, [
@@ -177,7 +192,7 @@ describe("renderLifebarFolderInput", () => {
     renderLifebarFolderInput(root, {
       onLoaded: vi.fn(),
       fileOptions: {
-        readFileText: async () => {
+        readFileBytes: async () => {
           throw new Error("disk gremlin");
         },
       },
@@ -191,11 +206,18 @@ describe("renderLifebarFolderInput", () => {
     expect(status(root).textContent?.toLowerCase()).toContain("read");
   });
 
-  it("reports a parse failure naming the file", async () => {
+  it("reports a parse failure naming the file when the lifebar library cannot start", async () => {
     const root = document.createElement("div");
     renderLifebarFolderInput(root, {
       onLoaded: vi.fn(),
-      fileOptions: { readFileText: async () => "[Files]\nnot valid" },
+      fileOptions: {
+        readFileBytes: async () => new Uint8Array(),
+        bridgeOptions: {
+          fetchWasmExecSource: async () => {
+            throw new Error("assets missing");
+          },
+        },
+      },
     });
 
     await selectViaPicker(root, [
@@ -204,6 +226,7 @@ describe("renderLifebarFolderInput", () => {
 
     expect(status(root).textContent?.toLowerCase()).toContain("parse");
     expect(status(root).textContent).toContain("fight.def");
+    expect(status(root).textContent).toContain("assets missing");
   });
 
   it("distinguishes a drag-and-drop that yielded nothing from an empty picker selection", async () => {
@@ -223,7 +246,7 @@ describe("renderLifebarFolderInput", () => {
     const root = document.createElement("div");
     renderLifebarFolderInput(root, {
       onLoaded,
-      fileOptions: { readFileText: async () => "[Files]\nfont1 = font.def" },
+      fileOptions: { ...defFileOptions("[Files]\nfont1 = font.def") },
     });
 
     dispatchDrop(dropZone(root), [
@@ -244,7 +267,7 @@ describe("renderLifebarFolderInput", () => {
     renderLifebarFolderInput(root, {
       onLoaded: vi.fn(),
       onSpriteSheetResolved,
-      fileOptions: { readFileText: async () => "[Files]\nfont1 = font.def" },
+      fileOptions: { ...defFileOptions("[Files]\nfont1 = font.def") },
       spriteSheetOptions: {
         readFileBytes: async () => new Uint8Array([1, 2, 3]),
         loadSpriteSheet: async () => ({
@@ -277,7 +300,7 @@ describe("renderLifebarFolderInput", () => {
     const root = document.createElement("div");
     renderLifebarFolderInput(root, {
       onLoaded: vi.fn(),
-      fileOptions: { readFileText: async () => "[Files]\nfont1 = font.def" },
+      fileOptions: { ...defFileOptions("[Files]\nfont1 = font.def") },
     });
 
     await selectViaPicker(root, [
@@ -299,7 +322,7 @@ describe("renderLifebarFolderInput", () => {
     const root = document.createElement("div");
     renderLifebarFolderInput(root, {
       onLoaded,
-      fileOptions: { readFileText: async () => "[Files]\nfont1 = font.def" },
+      fileOptions: { ...defFileOptions("[Files]\nfont1 = font.def") },
     });
 
     await selectViaPicker(root, [
@@ -318,7 +341,7 @@ describe("renderLifebarFolderInput", () => {
     const root = document.createElement("div");
     renderLifebarFolderInput(root, {
       onLoaded: vi.fn(),
-      fileOptions: { readFileText: async () => "[Files]\nfont1 = font.def" },
+      fileOptions: { ...defFileOptions("[Files]\nfont1 = font.def") },
       spriteSheetOptions: {
         readFileBytes: async () => new Uint8Array([1]),
         loadSpriteSheet: async () => ({
@@ -346,7 +369,7 @@ describe("renderLifebarFolderInput", () => {
     const root = document.createElement("div");
     renderLifebarFolderInput(root, {
       onLoaded: vi.fn(),
-      fileOptions: { readFileText: async () => "[Files]\nfont1 = font.def" },
+      fileOptions: { ...defFileOptions("[Files]\nfont1 = font.def") },
     });
 
     await selectViaPicker(root, [
@@ -393,7 +416,7 @@ describe("renderLifebarFolderInput", () => {
       renderLifebarFolderInput(root, {
         onLoaded: vi.fn(),
         fileOptions: {
-          readFileText: async () => "[Files]\nfont1 = font.def",
+          ...defFileOptions("[Files]\nfont1 = font.def"),
         },
       });
 

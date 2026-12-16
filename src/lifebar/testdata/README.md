@@ -1,6 +1,6 @@
 # testdata
 
-Real-world lifebar `.def`-style fixtures for `parse.test.ts`'s fixture-driven
+Real-world lifebar `.def`-style fixtures for `read.test.ts`'s fixture-driven
 compatibility suite (backlog item 006). Every other test in this module uses
 small hand-typed synthetic text — these three exist specifically to validate
 the parser against real, hand-authored community files, which routinely
@@ -54,7 +54,7 @@ original (see line counts).
   fixture above, deliberately corrupted (a section header's closing `]` is
   cut off) to simulate a truncated/interrupted download — a real failure
   mode for a file gathered through this app's folder-based input, not
-  covered by any existing synthetic fixture in `parse.test.ts`.
+  covered by any existing synthetic fixture in `read.test.ts`.
 
 Regenerating: re-extract from the source pack's `fight.def` if a scenario
 needs a different section; there is no automated extraction tool for these

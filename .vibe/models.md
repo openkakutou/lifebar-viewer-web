@@ -19,8 +19,12 @@ Defined in: `src/lifebar/document.ts`
 ## LifebarDocument
 | Field | Type | Notes |
 |---|---|---|
-| sections | LifebarSection[] | only *recognized* sections (see `isKnownSectionName`) — an unrecognized one is excluded here and reported as a parse warning instead |
+| sections | LifebarSection[] | only *recognized* sections (see `isKnownSectionName`) — an unrecognized one is excluded here and reported as a read warning instead |
 Defined in: `src/lifebar/document.ts`
+
+## LifebarDocumentResult / LifebarReadResult
+`LifebarDocumentResult` is the lifebar WASM bridge's raw result: `{ok: true, document} | {ok: false, error}`, every section the library read, recognized or not. `LifebarReadResult` is `readLifebar`'s filtered result: `{status: "success", document, warnings} | {status: "error", message}`, keeping only recognized sections and one warning per skipped one.
+Defined in: `src/wasm/lifebar-bridge.ts`, `src/lifebar/read.ts`
 
 ## GatheredFile
 | Field | Type | Notes |

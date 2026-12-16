@@ -3,6 +3,24 @@ import { resetLifebarDocumentForTests } from "./document/lifebar-document-store.
 import { resetSffSpriteSheetForTests } from "./document/sff-sprite-sheet-store.ts";
 import { initAppI18n } from "./i18n/i18n.ts";
 import { designTokensLoaded, renderApp } from "./main.ts";
+import { resetLifebarBridgeForTests } from "./wasm/lifebar-bridge.ts";
+import { lifebarWasmTestOptions } from "./wasm/lifebar-wasm-test-options.ts";
+
+// The app fetches the lifebar WASM assets by URL; under jsdom there is no
+// server, so those two URLs are served from the downloaded files instead.
+function stubLifebarWasmFetch(): void {
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/lifebar.wasm")) {
+      const bytes = await lifebarWasmTestOptions.fetchWasmBytes?.();
+      return new Response(bytes as BufferSource);
+    }
+    if (url.endsWith("/wasm_exec.js")) {
+      const source = await lifebarWasmTestOptions.fetchWasmExecSource?.();
+      return new Response(source);
+    }
+    return new Response(null, { status: 404, statusText: "Not Found" });
+  });
+}
 
 function makeFile(name: string, contents = "x"): File {
   return new File([contents], name);
@@ -33,6 +51,12 @@ describe("renderApp", () => {
     document.title = "";
     resetLifebarDocumentForTests();
     resetSffSpriteSheetForTests();
+    resetLifebarBridgeForTests();
+    stubLifebarWasmFetch();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("mounts a wuik-app-shell root frame with a toolbar title (including the version) when design tokens are loaded", () => {

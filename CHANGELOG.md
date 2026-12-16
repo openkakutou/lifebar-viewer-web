@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Lifebars are now read by the shared OpenKakutou lifebar library, following Ikemen GO's reading rules. Every lifebar that loaded before shows the same sections, settings and count of skipped sections. Lifebars that were refused before but that Ikemen GO reads, such as one with a section header missing its closing `]` or a stray line inside a section, now load the way Ikemen GO reads them instead of failing.
+
 ### Changed
 
 - Moved to the redesigned shared look (web-ui-kit 0.17, "Studio": dark by default, new colour tokens, 14 px text and 34 px controls).
