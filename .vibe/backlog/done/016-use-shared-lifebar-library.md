@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 ---
 # Parse lifebars through the shared `lifebar` library
 
@@ -11,6 +11,6 @@ Blocked until `lifebar` releases its WASM entrypoint (`lifebar` 007) with the fe
 🔒 MUST: no regression on any lifebar this repo loads today.
 
 ## Acceptance Criteria
-- [ ] `src/lifebar/` parsing removed; the app loads lifebars through the `lifebar` WASM module
-- [ ] Every existing fixture test still passes
-- [ ] Needs `lifebar` 001, 007
+- [x] `src/lifebar/` parsing removed; the app loads lifebars through the `lifebar` WASM module
+- [x] Every existing fixture test still passes
+- [x] Needs `lifebar` 001, 007
