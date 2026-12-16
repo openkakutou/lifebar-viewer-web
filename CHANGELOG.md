@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-16
+
 ### Added
 
 - Lifebars are now read by the shared OpenKakutou lifebar library, following Ikemen GO's reading rules. Every lifebar that loaded before shows the same sections, settings and count of skipped sections. Lifebars that were refused before but that Ikemen GO reads, such as one with a section header missing its closing `]` or a stray line inside a section, now load the way Ikemen GO reads them instead of failing.
@@ -87,7 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and styling, with a visible error message shown instead of a blank page if the design assets fail to load.
 
-[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.8.0...v0.9.0
