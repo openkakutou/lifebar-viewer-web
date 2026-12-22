@@ -42,7 +42,7 @@ Defined in: `src/input/folder-entries.ts`
 Defined in: `src/document/lifebar-document-store.ts`
 
 ## Sprite / SpriteGroup
-Mirrors the `sff` WASM module's JSON contract field-for-field: sprite metadata only, never decoded pixel data.
+Mirrors the JSON of the `lifebar` WASM module's `loadSpriteSheet` (the `sff` library's own types) field-for-field: sprite metadata only, never decoded pixel data.
 
 | Type | Field | Type | Notes |
 |---|---|---|---|
@@ -56,7 +56,7 @@ Defined in: `src/wasm/types.ts`
 
 ## SpriteSheetResult / SpritePixelResult
 Discriminated-union results from the WASM bridge. `SpriteSheetResult` is `{ok: true, spriteGroups} | {ok: false, error}` for a whole-sheet load. `SpritePixelResult` is `{ok: true, pixels, width, height} | {ok: false, error}`, one per requested sprite in a batched decode call.
-Defined in: `src/wasm/bridge.ts`
+Defined in: `src/wasm/lifebar-bridge.ts`
 
 ## SpriteSheetFolderResult
 Resolves and loads the sprite sheet from the same folder listing gathered for the lifebar file: `{status: "success", fileName, relativePath, sffBytes, spriteGroups} | {status: "none-found"} | {status: "multiple-found", candidates} | {status: "read-error", fileName, message} | {status: "setup-error", fileName, message} | {status: "parse-error", fileName, message}`.

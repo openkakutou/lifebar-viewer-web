@@ -5,10 +5,10 @@
 // .vibe/decisions/003-sprite-sheet-resolved-from-the-same-folder-no-separate-picker.md.
 import type { LifebarDocument } from "../lifebar/document.ts";
 import {
+  type LifebarBridgeOptions,
   type SpriteSheetResult,
-  type WasmBridgeOptions,
   loadSpriteSheet as defaultLoadSpriteSheet,
-} from "../wasm/bridge.ts";
+} from "../wasm/lifebar-bridge.ts";
 import type { SpriteGroup } from "../wasm/types.ts";
 import { findCandidateSpriteSheetFiles } from "./candidate-files.ts";
 import type { GatheredFile } from "./folder-entries.ts";
@@ -57,10 +57,10 @@ export interface SpriteSheetFolderInputOptions {
   /** Loads a sprite sheet via the WASM bridge. Defaults to the real bridge; injectable for testing. */
   loadSpriteSheet?: (
     sffBytes: Uint8Array,
-    options?: WasmBridgeOptions,
+    options?: LifebarBridgeOptions,
   ) => Promise<SpriteSheetResult>;
   /** Forwarded to the default loadSpriteSheet; ignored if loadSpriteSheet is overridden. */
-  bridgeOptions?: WasmBridgeOptions;
+  bridgeOptions?: LifebarBridgeOptions;
 }
 
 /**

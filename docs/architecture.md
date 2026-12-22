@@ -17,7 +17,6 @@ flowchart TD
     document["lifebar/document.ts\n(data model)"]
     store["document/lifebar-document-store.ts\n(in-memory loaded document)"]
     sheetStore["document/sff-sprite-sheet-store.ts\n(in-memory sprite sheet)"]
-    wasm["wasm/bridge.ts\n(sff WASM bridge)"]
     layout["elements/element-layout.ts\n(position + sprite-layer computation)"]
     panel["elements/elements-panel.ts\n(list + canvas preview UI)"]
     simValues["simulation/simulated-values.ts\n(detect slots, defaults, clamping)"]
@@ -45,11 +44,11 @@ flowchart TD
     read --> known
     read --> document
     lifebarWasm --> document
-    sheetOrchestration --> wasm
+    sheetOrchestration --> lifebarWasm
     view --> store
     view --> sheetStore
     panel --> layout
-    panel --> wasm
+    panel --> lifebarWasm
     panel --> simValues
     panel --> simOverlay
     layout --> document
@@ -63,13 +62,12 @@ flowchart TD
 - `input/folder-entries.ts` gathers `File`s (with a path relative to the selected folder) from either input path: a flat `FileList` from the directory picker, or a recursive `FileSystemEntry` walk for a dropped folder.
 - `input/candidate-files.ts` filters gathered files down to plausible lifebar files (`.def`) or sprite sheets (`.sff`), by extension.
 - `input/lifebar-folder-input.ts` is the pure orchestration layer: decide what to do with the gathered files (auto-load the sole candidate, ask the user among several, or report no-files/no-candidate), then read the chosen file's bytes (`readFileAsBytes`, shared with `input/sprite-sheet-folder-input.ts`) and hand them to `lifebar/read.ts`. A lifebar WASM module that fails to start is reported as a `parse-error` naming the file.
-- `input/sprite-sheet-folder-input.ts` is the sprite sheet equivalent: filter the same gathered files to `.sff` candidates, then read and decode the sole one via `wasm/bridge.ts` — see `.vibe/decisions/003-sprite-sheet-resolved-from-the-same-folder-no-separate-picker.md` for why this reuses the lifebar's own folder listing instead of a second picker.
-- `wasm/bridge.ts` (with `wasm/types.ts`) is the bridge to the sibling `sff` library's WebAssembly build: loads `wasm_exec.js` + `sff.wasm` (downloaded via `scripts/download-wasm.mjs`, `npm run wasm:download`, never committed) and exposes typed `loadSpriteSheet`/`resolveSpritePixels` wrappers.
-- `wasm/lifebar-bridge.ts` is a second, independent bridge, to the shared `lifebar` library's WebAssembly build: loads `wasm_exec.js` + `lifebar.wasm` from `public/wasm/lifebar/` (downloaded via `scripts/download-lifebar-wasm.mjs`, `npm run wasm:download:lifebar`, never committed — a separate folder because each module ships its own `wasm_exec.js`) and exposes `readLifebarDocument`, a typed wrapper around the global `OpenKakutouLifebar.document`. It returns every section the library finds, following Ikemen GO's reading rules, or the module's error; a module that cannot be brought up rejects instead. Its readiness is memoized separately from `wasm/bridge.ts`'s, and a failed start-up is retried on the next call.
+- `input/sprite-sheet-folder-input.ts` is the sprite sheet equivalent: filter the same gathered files to `.sff` candidates, then read and decode the sole one via `wasm/lifebar-bridge.ts` — see `.vibe/decisions/003-sprite-sheet-resolved-from-the-same-folder-no-separate-picker.md` for why this reuses the lifebar's own folder listing instead of a second picker.
+- `wasm/lifebar-bridge.ts` (with `wasm/types.ts`) is the app's one bridge, to the shared `lifebar` library's WebAssembly build: loads `wasm_exec.js` + `lifebar.wasm` from `public/wasm/lifebar/` (downloaded via `scripts/download-lifebar-wasm.mjs`, `npm run wasm:download:lifebar`, never committed). It exposes `readLifebarDocument`, a typed wrapper around the global `OpenKakutouLifebar.document` (every section the library finds, following Ikemen GO's reading rules, or the module's error), and `loadSpriteSheet`/`resolveSpritePixels`, typed wrappers around `OpenKakutouLifebar.loadSpriteSheet`/`.resolveSprites` for the sprite sheets. A module that cannot be brought up rejects instead of returning an error. Its readiness is memoized across calls, and a failed start-up is retried on the next call. An internal error of the module comes back as the usual `error` message of the call, so no wrapper handles a missing answer.
 - `lifebar/read.ts` (`readLifebar`) turns that raw document into the app's `LifebarDocument`: it keeps the sections `lifebar/known-sections.ts` recognizes and reports every other one as a line-numbered skip warning — see `.vibe/decisions/012-lifebar-read-through-shared-library-document.md` and `002`. The app has no `.def` parser of its own. `lifebar/document.ts` defines the data model, which is the shape of the library's output.
 - `document/lifebar-document-store.ts` holds the currently loaded lifebar document in memory; `document/sff-sprite-sheet-store.ts` holds the currently resolved sprite sheet (file name, raw bytes, decoded metadata) — read by `elements/elements-panel.ts`.
 - `elements/element-layout.ts` is pure logic (no DOM): computes where each recognized section draws, from its own raw `pos`/`N.spr`/`N.offset` entries, and resolves each `N.spr` layer against the loaded sprite sheet's metadata into one of three states (no sheet yet, invalid reference, resolved) — see `.vibe/decisions/004-element-layout-convention-and-placeholder-states.md`. A section whose entries carry a `p1.`/`p2.` key prefix (a shared Ikemen GO section holding both players' data at once) is split by `computeSectionElementLayouts` into two `ElementLayout`s, one per player, computed from only that player's own entries with the prefix stripped; a section mixing prefixed and unprefixed layout-relevant entries, or with only one player's prefix present, becomes a single element flagged with an `issue` instead of a guessed layout — see `.vibe/decisions/009-shared-section-per-player-split-and-malformed-state.md`.
-- `elements/elements-panel.ts` renders the element list and a fixed `640×480` canvas preview: batch-decodes every resolved layer's pixels via `wasm/bridge.ts` and draws them at their computed position, with a per-element DOM overlay (not a canvas redraw) carrying the selection highlight and any unresolved/no-sprite/waiting-for-sheet state.
+- `elements/elements-panel.ts` renders the element list and a fixed `640×480` canvas preview: batch-decodes every resolved layer's pixels via `wasm/lifebar-bridge.ts` and draws them at their computed position, with a per-element DOM overlay (not a canvas redraw) carrying the selection highlight and any unresolved/no-sprite/waiting-for-sheet state.
 - `simulation/simulated-values.ts` is pure logic (no DOM): `detectSimulatableSlots` scans a loaded document for life/power/combo sections, and `defaultSimulatedValue`/`clampSimulatedValue` hold each kind's default and valid range.
 - `simulation/simulation-controls.ts` renders a slider paired with a numeric input for each detected slot, grouped by player, calling back with the clamped value on every change.
 - `simulation/simulation-overlay.ts` draws a simulated value as a diagnostic overlay on top of an element's own box in the preview — a fill bar for life/power, a numeric badge for combo — visually distinct from the selection highlight so both can be seen on the same element at once. See `.vibe/decisions/005-simulation-values-shown-as-diagnostic-overlay-not-authentic-rendering.md` for why this is a diagnostic overlay rather than authentic MUGEN bar-fill/font rendering.
@@ -118,7 +116,7 @@ Every step above is a plain function call — nothing here is async infrastructu
 sequenceDiagram
     participant View as lifebar-folder-input-view.ts
     participant SheetOrchestration as sprite-sheet-folder-input.ts
-    participant Bridge as wasm/bridge.ts
+    participant Bridge as wasm/lifebar-bridge.ts
     participant SheetStore as sff-sprite-sheet-store.ts
 
     Note over View: only runs after the lifebar itself loaded successfully
@@ -152,7 +150,7 @@ Deliberately reuses the lifebar's own already-gathered folder listing rather tha
 1. Every recognized section becomes one or two `ElementLayout`s via `element-layout.ts`'s `computeSectionElementLayouts`: a classic section (no `p1.`/`p2.` prefix) becomes one, exactly as `computeElementLayout` alone always produced — its `pos` entry as an origin point, plus one `ElementLayer` per `N.spr` entry (offset by the matching `N.offset`, `(0, 0)` otherwise); a shared section holding both players' data becomes two, one per player, from that player's own prefixed entries; a section with inconsistent player prefixing becomes one, flagged with an `issue` and no sprite layers, anchored at a fixed neutral origin instead of a guessed position — see `.vibe/decisions/009-shared-section-per-player-split-and-malformed-state.md`.
 2. Each layer is resolved against the sprite sheet's metadata (`resolveLayer`) into `no-sheet` (nothing loaded yet), `invalid` (malformed value, or a group/image the sheet doesn't have), or `resolved` (real sprite metadata). `computeElementBox` unions every layer's box (the real sprite size when resolved, a fixed placeholder size otherwise) into the element's overall highlight box, clamped to the fixed `640×480` canvas so one wild/malformed offset can't distort it.
 3. `elements-panel.ts` flattens every section's one or two `ElementLayout`s into the list it renders, remembering each one's originating section index (so, e.g., a simulated value still looks up the right slot after a split). It renders one list button and one absolutely-positioned overlay `<div>` per element from that box — the overlay, not the canvas, carries the `is-selected` highlight and the `no-sprite`/`unresolved`/`waiting`/`malformed-prefix` state classes, since a canvas redraw would need to re-blit everything just to toggle a highlight.
-4. Only every *resolved* layer across every element is batch-decoded in one `wasm/bridge.ts` `resolveSpritePixels` call (sffBytes transferred once), then each result is drawn onto the shared canvas at its own computed position.
+4. Only every *resolved* layer across every element is batch-decoded in one `wasm/lifebar-bridge.ts` `resolveSpritePixels` call (sffBytes transferred once), then each result is drawn onto the shared canvas at its own computed position.
 
 `spriteGroups === null` (no sheet loaded, or resolution failed) skips step 4 entirely and shows one shared banner message instead of per-element error placeholders — every element stays listed and selectable throughout, since a `.sff` still loading is not a data defect.
 

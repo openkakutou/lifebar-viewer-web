@@ -1,6 +1,6 @@
 # lifebar-viewer-web
 
-A static web page to visualize and preview a [OpenKakutou](https://github.com/openkakutou) (MUGEN/Ikemen GO-compatible) lifebar: the health bar, power bar, combo counter, and round display UI a match uses, so a lifebar's construction can be checked without running a real match. It reads the lifebar format through the shared [`lifebar`](https://github.com/openkakutou/lifebar) library's WebAssembly module, and decodes referenced sprite sheets through the [`sff`](https://github.com/openkakutou/sff) one.
+A static web page to visualize and preview a [OpenKakutou](https://github.com/openkakutou) (MUGEN/Ikemen GO-compatible) lifebar: the health bar, power bar, combo counter, and round display UI a match uses, so a lifebar's construction can be checked without running a real match. It reads the lifebar format through the shared [`lifebar`](https://github.com/openkakutou/lifebar) library's WebAssembly module, which also decodes the sprite sheets it references.
 
 <!-- vibe:begin:features -->
 This project is in early-stage development. Available now:
@@ -32,16 +32,10 @@ To update dependencies to their latest allowed versions:
 npm update
 ```
 
-Download a specific version of the `sff` library's WebAssembly build (needed to decode a lifebar's sprite sheet):
+Download a specific version of the shared `lifebar` library's WebAssembly build (needed to read a lifebar file and decode its sprite sheets):
 
 ```sh
-npm run wasm:download -- v0.8.0
-```
-
-Download a specific version of the shared `lifebar` library's WebAssembly build (needed to read a lifebar file):
-
-```sh
-npm run wasm:download:lifebar -- v0.9.0
+npm run wasm:download:lifebar -- v0.10.0
 ```
 <!-- vibe:end:install -->
 

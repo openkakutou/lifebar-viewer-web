@@ -47,7 +47,7 @@
     "spriteNoneFound": "Aucune feuille de sprites trouvée dans ce dossier.",
     "spriteMultipleFound": "Plusieurs feuilles de sprites trouvées ({{count}}) — non résolu.",
     "spriteReadError": "Impossible de lire la feuille de sprites {{fileName}} : {{message}}.",
-    "spriteSetupError": "Le module WASM sff n'est pas disponible ({{message}}). Exécutez « npm run wasm:download -- <version> » pour le récupérer.",
+    "spriteSetupError": "Le module WASM lifebar n'est pas disponible ({{message}}). Exécutez « npm run wasm:download:lifebar -- <version> » pour le récupérer.",
     "spriteParseError": "Impossible d'analyser la feuille de sprites {{fileName}} : {{message}}."
   }
 }

@@ -47,7 +47,7 @@
     "spriteNoneFound": "No sprite sheet found in this folder.",
     "spriteMultipleFound": "Multiple sprite sheets found ({{count}}) — not resolved.",
     "spriteReadError": "Could not read sprite sheet {{fileName}}: {{message}}.",
-    "spriteSetupError": "The sff WASM build isn't available ({{message}}). Run \"npm run wasm:download -- <version>\" to fetch it.",
+    "spriteSetupError": "The lifebar WASM build isn't available ({{message}}). Run \"npm run wasm:download:lifebar -- <version>\" to fetch it.",
     "spriteParseError": "Could not parse sprite sheet {{fileName}}: {{message}}."
   }
 }

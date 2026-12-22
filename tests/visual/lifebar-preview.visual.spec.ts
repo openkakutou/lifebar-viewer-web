@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
  * Visual-regression baselines for the elements panel's live composite
  * preview (backlog item 012) -- driven against a real, purpose-authored
  * lifebar fixture loaded through the app's real folder-picker input, with
- * sprites decoded through the real `sff` WASM bridge. See
+ * sprites decoded through the real `lifebar` WASM bridge. See
  * .vibe/decisions/010-visual-regression-fixture-uses-real-sprite-decode.md
  * for why the fixture pairs a synthetic `.def` with the project's existing
  * real `.sff` fixture, and

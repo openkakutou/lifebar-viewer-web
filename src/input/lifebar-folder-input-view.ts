@@ -198,7 +198,7 @@ function formatSpriteStatus(status: SpriteStatus | null): string {
     case "setup-error":
       return t(
         "input.spriteSetupError",
-        'The sff WASM build isn\'t available ({{message}}). Run "npm run wasm:download -- <version>" to fetch it.',
+        'The lifebar WASM build isn\'t available ({{message}}). Run "npm run wasm:download:lifebar -- <version>" to fetch it.',
         { message: status.message },
       );
     case "parse-error":

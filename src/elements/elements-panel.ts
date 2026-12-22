@@ -13,10 +13,10 @@ import type { LifebarDocument } from "../lifebar/document.ts";
 import { detectSimulatableSlots } from "../simulation/simulated-values.ts";
 import { renderSimulationOverlay } from "../simulation/simulation-overlay.ts";
 import {
+  type LifebarBridgeOptions,
   type SpritePixelResult,
-  type WasmBridgeOptions,
   resolveSpritePixels as defaultResolveSpritePixels,
-} from "../wasm/bridge.ts";
+} from "../wasm/lifebar-bridge.ts";
 import type { SpriteGroup } from "../wasm/types.ts";
 import {
   PREVIEW_CANVAS_HEIGHT,
@@ -59,10 +59,10 @@ export interface ElementsPanelOptions {
     sffBytes: Uint8Array,
     requests: readonly (readonly [number, number])[],
     overridePaletteBytes: Uint8Array | null,
-    options?: WasmBridgeOptions,
+    options?: LifebarBridgeOptions,
   ) => Promise<SpritePixelResult[]>;
   /** Forwarded to the default resolveSpritePixels; ignored if resolveSpritePixels is overridden. */
-  bridgeOptions?: WasmBridgeOptions;
+  bridgeOptions?: LifebarBridgeOptions;
   /** Gets the preview canvas's 2D context. Defaults to the real `canvas.getContext("2d")`; injectable for testing, since jsdom's own always returns null. */
   getContext2d?: (canvas: HTMLCanvasElement) => CanvasRenderingContext2D | null;
   /** Draws one decoded sprite's pixels. Defaults to the real canvas 2D draw; injectable for testing. */

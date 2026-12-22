@@ -49,32 +49,30 @@ instead of needing jsdom to implement the real thing.
 
 ## The WASM bridges are tested against real, downloaded builds
 
-`src/wasm/bridge.test.ts` doesn't mock the `sff` WASM module — it fetches
-the real `wasm_exec.js`/`sff.wasm` from `public/wasm/` (via injected
-Node-`fs` reads, since there's no running dev server under jsdom) and
-decodes a real fixture file (`src/wasm/testdata/v1-basic.sff`, copied from
-`sff`'s own test data).
-
-`src/wasm/lifebar-bridge.test.ts` does the same for the `lifebar` module,
-from `public/wasm/lifebar/`, through the shared Node-backed options in
+`src/wasm/lifebar-bridge.test.ts` doesn't mock the `lifebar` WASM module — it
+fetches the real `wasm_exec.js`/`lifebar.wasm` from `public/wasm/lifebar/`
+(via injected Node-`fs` reads, since there's no running dev server under
+jsdom), through the shared Node-backed options in
 `src/wasm/lifebar-wasm-test-options.ts` (also used by `read.test.ts`,
 `lifebar-folder-input.test.ts`, `lifebar-folder-input-view.test.ts` and
-`main.test.ts`). It covers the raw document returned
-(every section, 1-indexed lines), a failed fetch that rejects and then
-recovers on a later call, and both modules loaded in the same process in
-either order — each ships its own `wasm_exec.js` assigning the same `Go`
-global. `resetLifebarBridgeForTests` clears the memoized instantiation
-between tests.
+`main.test.ts`). It covers the raw document returned (every section,
+1-indexed lines), a failed fetch that rejects and then recovers on a later
+call, and the sprite sheet calls: a real fixture file
+(`src/wasm/testdata/v1-basic.sff`, copied from `sff`'s own test data — 1
+real sprite, real pixel dimensions asserted against), a batch mixing a
+present and an absent sprite, and a request that makes the module panic
+mid-batch, which comes back as an error for every request.
+`resetLifebarBridgeForTests` clears the memoized instantiation between
+tests.
 
-Run `npm run wasm:download -- <version>` and
-`npm run wasm:download:lifebar -- <version>` before running the suite, or
-these tests fail on a missing file rather than silently skip. CI runs both
-downloads, with the pinned versions, before `Test`.
+Run `npm run wasm:download:lifebar -- <version>` before running the suite,
+or these tests fail on a missing file rather than silently skip. CI runs the
+download, with the pinned version, before `Test`.
 
-`scripts/download-lifebar-wasm.test.mjs` checks that the lifebar entry
-downloads the `lifebar.wasm`/`wasm_exec.js` assets from
-`openkakutou/lifebar` into its own directory, so the `sff` `wasm_exec.js`
-is never overwritten.
+`scripts/download-lifebar-wasm.test.mjs` checks that the download fetches the
+`lifebar.wasm`/`wasm_exec.js` assets from `openkakutou/lifebar` into
+`public/wasm/lifebar/`, writes each asset atomically, and rolls back an
+all-or-nothing run.
 
 ## jsdom gaps worked around in tests
 

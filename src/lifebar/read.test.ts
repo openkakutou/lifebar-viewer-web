@@ -10,7 +10,7 @@ function fixture(name: string): Uint8Array {
   return new Uint8Array(readFileSync(path.join(testdataDir, name)));
 }
 
-// Wrapped in `new Uint8Array(...)`: see src/wasm/bridge.test.ts.
+// Wrapped in `new Uint8Array(...)`: see src/wasm/lifebar-bridge.test.ts.
 function read(text: string) {
   return readLifebar(
     new Uint8Array(new TextEncoder().encode(text)),

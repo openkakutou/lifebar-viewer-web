@@ -160,7 +160,9 @@ describe("loadSpriteSheetFromFolderFiles", () => {
       {
         readFileBytes: async () => new Uint8Array([1]),
         loadSpriteSheet: async () => {
-          throw new Error("failed to fetch ./wasm/sff.wasm: 404 Not Found");
+          throw new Error(
+            "failed to fetch ./wasm/lifebar/lifebar.wasm: 404 Not Found",
+          );
         },
       },
     );
@@ -168,7 +170,7 @@ describe("loadSpriteSheetFromFolderFiles", () => {
     expect(result).toEqual({
       status: "setup-error",
       fileName: "p1.sff",
-      message: "failed to fetch ./wasm/sff.wasm: 404 Not Found",
+      message: "failed to fetch ./wasm/lifebar/lifebar.wasm: 404 Not Found",
     });
   });
 

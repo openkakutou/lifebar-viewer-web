@@ -9,7 +9,7 @@ import {
   resolveCandidates,
 } from "./lifebar-folder-input.ts";
 
-// Wrapped in `new Uint8Array(...)`: see src/wasm/bridge.test.ts.
+// Wrapped in `new Uint8Array(...)`: see src/wasm/lifebar-bridge.test.ts.
 function defFileOptions(text: string): LifebarFolderInputOptions {
   return {
     readFileBytes: async () => new Uint8Array(new TextEncoder().encode(text)),
