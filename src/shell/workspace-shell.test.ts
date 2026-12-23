@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import "@openkakutou/web-ui-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -10,7 +12,7 @@ import {
 } from "../document/sff-sprite-sheet-store.ts";
 import { resetLifebarBridgeForTests } from "../wasm/lifebar-bridge.ts";
 import { lifebarWasmTestOptions } from "../wasm/lifebar-wasm-test-options.ts";
-import { renderWorkspaceShell } from "./workspace-shell.ts";
+import { type LifebarSource, renderWorkspaceShell } from "./workspace-shell.ts";
 
 const lifebar = {
   fileName: "fight.def",
@@ -24,17 +26,59 @@ const lifebar = {
   },
 };
 
+const lifebarText = [
+  "[Info]",
+  "localcoord = 320,240",
+  "[Files]",
+  "sff = v1-basic.sff",
+  "[Lifebar]",
+  "p1.pos = 8,8",
+  "p1.bg0.spr = 0,0",
+  "p1.range.x = 0,56",
+  "p2.pos = 180,8",
+  "p2.bg0.spr = 0,0",
+  "p2.range.x = 0,56",
+].join("\n");
+
+const sffBytes = new Uint8Array(
+  readFileSync(
+    path.join(import.meta.dirname, "..", "wasm", "testdata", "v1-basic.sff"),
+  ),
+);
+
+/** The folder of the lifebar: its file and its sheet, read from memory. */
+function source(): LifebarSource {
+  const def = new File(["def"], "fight.def");
+  const sheet = new File(["sff"], "v1-basic.sff");
+  return {
+    relativePath: "pack/fight.def",
+    files: [
+      { file: def, relativePath: "pack/fight.def" },
+      { file: sheet, relativePath: "pack/v1-basic.sff" },
+    ],
+  };
+}
+
+async function readFromMemory(file: File): Promise<Uint8Array> {
+  if (file.name === "v1-basic.sff") return sffBytes;
+  return new Uint8Array(new TextEncoder().encode(lifebarText));
+}
+
 function mount() {
   const root = document.createElement("div");
   document.body.appendChild(root);
   const onLoaded = vi.fn();
   const handle = renderWorkspaceShell(root, "1.2.3", {
     input: { onLoaded },
+    bridgeOptions: lifebarWasmTestOptions,
+    readFileBytes: readFromMemory,
   });
   return { root, handle, onLoaded };
 }
 
 beforeEach(() => {
+  // jsdom draws nothing and logs an error for every canvas context asked of it.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   resetLifebarBridgeForTests();
   resetLifebarDocumentForTests();
   resetSffSpriteSheetForTests();
@@ -42,6 +86,7 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  vi.restoreAllMocks();
 });
 
 describe("renderWorkspaceShell", () => {
@@ -78,7 +123,7 @@ describe("renderWorkspaceShell", () => {
     const { root, handle } = mount();
     setLifebarDocument(lifebar);
 
-    handle.showLifebar();
+    handle.showLifebar(source());
 
     const name = root.querySelector<HTMLElement>(
       ".workspace-shell__lifebar-name",
@@ -87,83 +132,130 @@ describe("renderWorkspaceShell", () => {
     expect(name?.title).toBe("fight.def");
   });
 
-  it("puts the values to try beside the preview, every simulated value starting at its default", () => {
+  it("opens the lifebar in the library, puts a canvas in the stage and names the sheet it draws from", async () => {
     const { root, handle } = mount();
     setLifebarDocument(lifebar);
 
-    handle.showLifebar();
+    handle.showLifebar(source());
+
+    expect(root.querySelector(".preview-layout__status")?.textContent).toBe(
+      "Opening the lifebar…",
+    );
+    await vi.waitFor(() => {
+      expect(
+        root.querySelector(".preview-layout__canvas-host canvas"),
+      ).not.toBeNull();
+    });
+    expect(root.querySelector(".files-section__view")?.textContent).toContain(
+      "v1-basic.sff",
+    );
+  });
+
+  it("puts the states to try beside the preview, starting at the middle of a match", async () => {
+    const { root, handle } = mount();
+    setLifebarDocument(lifebar);
+
+    handle.showLifebar(source());
 
     const layout = root.querySelector(".preview-layout");
-    expect(layout?.querySelector(".elements-panel__viewport")).not.toBeNull();
-    const values = Array.from(
-      layout?.querySelectorAll("wuik-slider") ?? [],
-    ).map((slider) => [
-      slider.getAttribute("label"),
-      slider.getAttribute("value"),
-    ]);
-    expect(values).toEqual([
-      ["P1 — Life", "100"],
-      ["P2 — Life", "100"],
-      ["Combo", "0"],
-    ]);
-  });
-
-  it("moves a value's overlay in the preview as its slider moves, at once", () => {
-    const { root, handle } = mount();
-    setLifebarDocument(lifebar);
-    handle.showLifebar();
-
-    root
-      .querySelector('wuik-slider[data-slot-key="life-0"]')
-      ?.dispatchEvent(new CustomEvent("wuik-input", { detail: { value: 35 } }));
-
-    const fill = root.querySelector<HTMLElement>(
-      ".simulation-overlay__fill-bar",
+    const sliders = (name: string) =>
+      layout
+        ?.querySelector(`wuik-slider[data-control="${name}"]`)
+        ?.getAttribute("value");
+    expect(sliders("life-0")).toBe("72");
+    expect(sliders("life-1")).toBe("45");
+    expect(layout?.textContent).toContain("States to try");
+    expect(layout?.querySelector('[data-control="call-ko"]')).not.toBeNull();
+    expect(layout?.querySelector('[data-control="guard-0"]')).toBeNull();
+    await vi.waitFor(() =>
+      expect(
+        root.querySelector(".preview-layout__canvas-host canvas"),
+      ).not.toBeNull(),
     );
-    expect(fill?.style.width).toBe("35%");
   });
 
-  it("starts every simulated value over when another lifebar is shown", () => {
+  it("offers guard, stun and red life only when the file has them", () => {
+    const { root, handle } = mount();
+    setLifebarDocument({
+      ...lifebar,
+      document: {
+        sections: [
+          ...lifebar.document.sections,
+          { name: "Guardbar", entries: [], line: 20 },
+        ],
+      },
+    });
+    handle.showLifebar(source());
+    expect(root.querySelector('[data-control="guard-0"]')).not.toBeNull();
+    expect(root.querySelector('[data-control="stun-0"]')).toBeNull();
+  });
+
+  it("starts every state over when another lifebar is shown", () => {
     const { root, handle } = mount();
     setLifebarDocument(lifebar);
-    handle.showLifebar();
+    handle.showLifebar(source());
     root
-      .querySelector('wuik-slider[data-slot-key="life-0"]')
-      ?.dispatchEvent(new CustomEvent("wuik-input", { detail: { value: 35 } }));
+      .querySelector('wuik-slider[data-control="life-0"]')
+      ?.dispatchEvent(new CustomEvent("wuik-input", { detail: { value: 10 } }));
 
-    handle.showLifebar();
+    handle.showLifebar(source());
 
     expect(
       root
-        .querySelector('wuik-slider[data-slot-key="life-0"]')
+        .querySelector('wuik-slider[data-control="life-0"]')
         ?.getAttribute("value"),
-    ).toBe("100");
+    ).toBe("72");
   });
 
-  it("hides the unselected outlines until 'Outline elements' is switched on", () => {
+  it("says why the lifebar could not be drawn when the library cannot open it", async () => {
     const { root, handle } = mount();
     setLifebarDocument(lifebar);
-    handle.showLifebar();
-    const preview = root.querySelector(".elements-panel__preview");
-    expect(preview?.classList.contains("elements-panel__preview--quiet")).toBe(
-      true,
-    );
 
-    root
-      .querySelector(".workspace-shell__outline-switch")
-      ?.dispatchEvent(
-        new CustomEvent("wuik-change", { detail: { checked: true } }),
-      );
+    handle.showLifebar({
+      relativePath: "pack/other.def",
+      files: source().files,
+    });
 
-    expect(preview?.classList.contains("elements-panel__preview--quiet")).toBe(
-      false,
+    await vi.waitFor(() => {
+      expect(
+        root.querySelector(".preview-layout__status")?.textContent,
+      ).toContain("could not be drawn");
+    });
+    expect(root.querySelector(".files-section__view")?.textContent).toContain(
+      "could not open",
     );
   });
 
-  it("outlines in the preview the element selected in the Elements section, and shows what it is made of", () => {
+  it("says the library draws nothing of a lifebar written with the older per-player sections", async () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const handle = renderWorkspaceShell(root, "1.2.3", {
+      input: { onLoaded: vi.fn() },
+      bridgeOptions: lifebarWasmTestOptions,
+      readFileBytes: async (file) => {
+        if (file.name === "v1-basic.sff") return sffBytes;
+        return new Uint8Array(
+          new TextEncoder().encode(
+            "[Files]\nsff = v1-basic.sff\n[P1 Life Bar]\npos = 20,20\n0.spr = 0,0\n",
+          ),
+        );
+      },
+    });
+    setLifebarDocument(lifebar);
+
+    handle.showLifebar(source());
+
+    await vi.waitFor(() => {
+      expect(
+        root.querySelector(".preview-layout__status")?.textContent,
+      ).toContain("The library draws nothing of this lifebar");
+    });
+  });
+
+  it("shows what the selected element is made of in the Elements section", () => {
     const { root, handle } = mount();
     setLifebarDocument(lifebar);
-    handle.showLifebar();
+    handle.showLifebar(source());
 
     const elementsSection = root.querySelector(
       ".workspace-shell__section-body--elements",
@@ -173,20 +265,15 @@ describe("renderWorkspaceShell", () => {
     );
     rows?.[1].click();
 
-    const overlays = root.querySelectorAll(".elements-panel__overlay");
-    expect(overlays[1].classList.contains("is-selected")).toBe(true);
     expect(
-      elementsSection?.querySelector(".element-detail__name")?.textContent,
+      elementsSection?.querySelector(".elements-panel__detail h3")?.textContent,
     ).toBe("P2 Life Bar");
   });
 
-  it("says the sprite sheet is being read until it settles, then which sheet was paired", () => {
+  it("says which sprite sheet was paired once it settles", () => {
     const { root, handle } = mount();
     setLifebarDocument(lifebar);
-    handle.showLifebar();
-    expect(
-      root.querySelector(".elements-panel__waiting-message")?.textContent,
-    ).toBe("Reading the sprite sheet…");
+    handle.showLifebar(source());
 
     setSffSpriteSheet({
       fileName: "fight.sff",
@@ -204,7 +291,6 @@ describe("renderWorkspaceShell", () => {
       },
     });
 
-    expect(root.querySelector(".elements-panel__waiting-message")).toBeNull();
     expect(root.querySelector(".files-section")?.textContent).toContain(
       "Sprite sheet: fight.sff (1 group).",
     );

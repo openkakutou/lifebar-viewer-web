@@ -40,7 +40,56 @@ interface RawSpriteResult {
   error: string | null;
 }
 
+/** One file the lifebar names that the library could not load. */
+export interface ViewFileProblem {
+  key: string;
+  name: string;
+  error: string;
+  refusesLifebar: boolean;
+}
+
+/** What the library says of the lifebar it opened for composing. */
+export interface ViewInfo {
+  /** The path, among the files given, of the sheet the list's sprites are in. */
+  sheet: string;
+  /** Whether the lifebar draws its own round calls. */
+  calls: boolean;
+  problems: ViewFileProblem[];
+}
+
+interface RawOpenViewResult {
+  view: number | null;
+  info: string | null;
+  error: string | null;
+}
+
+interface RawComposeViewResult {
+  list: string | null;
+  error: string | null;
+}
+
+interface RawCloseViewResult {
+  closed: boolean | null;
+  error: string | null;
+}
+
 interface OpenKakutouLifebarGlobal {
+  openView(
+    defPath: string,
+    files: Record<string, Uint8Array>,
+  ): RawOpenViewResult;
+  composeView(
+    view: number,
+    stateJson: string,
+    tick: number,
+  ): RawComposeViewResult;
+  viewGlyph(
+    view: number,
+    font: number,
+    bank: number,
+    codepoint: number,
+  ): RawSpriteResult;
+  closeView(view: number): RawCloseViewResult;
   loadSpriteSheet(sffBytes: Uint8Array): RawLoadSpriteSheetResult;
   resolveSprites(
     sffBytes: Uint8Array,
@@ -212,56 +261,187 @@ export type SpritePixelResult =
   | { ok: true; pixels: Uint8Array; width: number; height: number }
   | { ok: false; error: string };
 
-/**
- * Decodes one or more sprites' actual on-screen pixels (flat RGBA, straight
- * alpha) from raw `.sff` file bytes via the `lifebar` WASM module's
- * `resolveSprites`. `sffBytes` is transferred once for the whole batch.
- *
- * `requests` is a list of `[group, image]` pairs, resolved in order — the
- * returned array has exactly one result per request, in the same order.
- * `overridePaletteBytes` is `null` to use each sprite's own palette, or an
- * external `.act` palette file's bytes to recolor every sprite in the batch
- * with it instead.
- *
- * When the module hits an internal error it answers with a single error
- * entry instead of one per request: every request then gets that error.
- */
-export async function resolveSpritePixels(
-  sffBytes: Uint8Array,
-  requests: readonly (readonly [number, number])[],
-  overridePaletteBytes: Uint8Array | null,
-  options: LifebarBridgeOptions = {},
-): Promise<SpritePixelResult[]> {
-  await ensureGoRuntimeReady(options);
+function spritePixelResult(entry: RawSpriteResult): SpritePixelResult {
+  if (entry.error !== null || entry.pixels === null) {
+    return {
+      ok: false,
+      error:
+        entry.error ??
+        "OpenKakutouLifebar returned neither pixels nor an error",
+    };
+  }
+  return {
+    ok: true,
+    pixels: entry.pixels,
+    width: entry.width,
+    height: entry.height,
+  };
+}
 
-  const raw = getOpenKakutouLifebar().resolveSprites(
-    sffBytes,
-    requests,
-    overridePaletteBytes,
-  );
-
-  const answerHasOneEntryPerRequest = raw.length === requests.length;
+function spritePixelResults(
+  raw: RawSpriteResult[],
+  requestCount: number,
+): SpritePixelResult[] {
+  const answerHasOneEntryPerRequest = raw.length === requestCount;
   if (!answerHasOneEntryPerRequest) {
     const error =
       raw[0]?.error ??
       "OpenKakutouLifebar.resolveSprites answered with the wrong number of results";
-    return requests.map((): SpritePixelResult => ({ ok: false, error }));
+    return Array.from(
+      { length: requestCount },
+      (): SpritePixelResult => ({ ok: false, error }),
+    );
   }
+  return raw.map(spritePixelResult);
+}
 
-  return raw.map((entry): SpritePixelResult => {
-    if (entry.error !== null || entry.pixels === null) {
+const MODULE_NOT_UP = "the lifebar module is not loaded";
+
+/** The module's global once it is up, `null` before. */
+function readyBridge(): OpenKakutouLifebarGlobal | null {
+  const bridge = (
+    globalThis as unknown as {
+      OpenKakutouLifebar?: OpenKakutouLifebarGlobal;
+    }
+  ).OpenKakutouLifebar;
+  return bridge ?? null;
+}
+
+function messageOf(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  return String(err);
+}
+
+/** An opened lifebar view, or a descriptive error instead of throwing. */
+export type OpenViewResult =
+  | { ok: true; view: number; info: ViewInfo }
+  | { ok: false; error: string };
+
+/**
+ * Opens a lifebar to compose: `files` is every file of the lifebar's folder
+ * the library may read (the `.def`, its sheet, fonts), as bytes by path, and
+ * `defPath` the path of the lifebar file among them. The view is held by the
+ * module under the returned handle until `closeLifebarView`.
+ *
+ * Unlike the older reading calls, a module that cannot be brought up is an
+ * `error` here too: the preview shows it as its own state.
+ */
+export async function openLifebarView(
+  defPath: string,
+  files: Record<string, Uint8Array>,
+  options: LifebarBridgeOptions = {},
+): Promise<OpenViewResult> {
+  try {
+    await ensureGoRuntimeReady(options);
+    const raw = getOpenKakutouLifebar().openView(defPath, files);
+    if (raw.error !== null) return { ok: false, error: raw.error };
+    if (raw.view === null || raw.info === null) {
       return {
         ok: false,
         error:
-          entry.error ??
-          "OpenKakutouLifebar.resolveSprites returned neither pixels nor an error",
+          "OpenKakutouLifebar.openView returned neither a view nor an error",
       };
     }
     return {
       ok: true,
-      pixels: entry.pixels,
-      width: entry.width,
-      height: entry.height,
+      view: raw.view,
+      info: JSON.parse(raw.info) as ViewInfo,
     };
-  });
+  } catch (err) {
+    return { ok: false, error: messageOf(err) };
+  }
+}
+
+/** The draw list of a state at a tick, as the library's compact JSON, or an error. */
+export type ComposeViewResult =
+  | { ok: true; list: string }
+  | { ok: false; error: string };
+
+/** Composes the list of `stateJson` (the library's `view.State`) at `tick`, never throwing. */
+export function composeLifebarView(
+  view: number,
+  stateJson: string,
+  tick: number,
+): ComposeViewResult {
+  const bridge = readyBridge();
+  if (bridge === null) return { ok: false, error: MODULE_NOT_UP };
+  try {
+    const raw = bridge.composeView(view, stateJson, tick);
+    if (raw.error !== null) return { ok: false, error: raw.error };
+    if (raw.list === null) {
+      return {
+        ok: false,
+        error:
+          "OpenKakutouLifebar.composeView returned neither a list nor an error",
+      };
+    }
+    return { ok: true, list: raw.list };
+  } catch (err) {
+    return { ok: false, error: messageOf(err) };
+  }
+}
+
+/** The pixels of one glyph of one of the lifebar's fonts, never throwing. */
+export function readViewGlyph(
+  view: number,
+  font: number,
+  bank: number,
+  codepoint: number,
+): SpritePixelResult {
+  const bridge = readyBridge();
+  if (bridge === null) return { ok: false, error: MODULE_NOT_UP };
+  try {
+    return spritePixelResult(bridge.viewGlyph(view, font, bank, codepoint));
+  } catch (err) {
+    return { ok: false, error: messageOf(err) };
+  }
+}
+
+/** Forgets an opened view, never throwing. */
+export function closeLifebarView(
+  view: number,
+): { ok: true } | { ok: false; error: string } {
+  const bridge = readyBridge();
+  if (bridge === null) return { ok: false, error: MODULE_NOT_UP };
+  try {
+    const raw = bridge.closeView(view);
+    if (raw.error !== null) return { ok: false, error: raw.error };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: messageOf(err) };
+  }
+}
+
+/**
+ * Decodes sprites' actual on-screen pixels (flat RGBA, straight alpha) from
+ * raw `.sff` file bytes, without waiting, for a painter that runs once the
+ * module is up (a view is open): an error for each request before that, never
+ * throwing. `requests` is a list of `[group, image]` pairs; the answer has
+ * one result per request, in order. `sffBytes` goes to the library whole at
+ * each call (the sheet is read again each time), so ask for sprites together.
+ * When the module hits an internal error it answers with a single error
+ * entry: every request then gets that error.
+ */
+export function resolveLoadedSprites(
+  sffBytes: Uint8Array,
+  requests: readonly (readonly [number, number])[],
+): SpritePixelResult[] {
+  const bridge = readyBridge();
+  if (bridge === null) {
+    return requests.map(
+      (): SpritePixelResult => ({
+        ok: false,
+        error: MODULE_NOT_UP,
+      }),
+    );
+  }
+  try {
+    return spritePixelResults(
+      bridge.resolveSprites(sffBytes, requests, null),
+      requests.length,
+    );
+  } catch (err) {
+    const error = messageOf(err);
+    return requests.map((): SpritePixelResult => ({ ok: false, error }));
+  }
 }

@@ -310,7 +310,7 @@ wuik-app-shell {
  */
 .preview-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 20rem;
+  grid-template-columns: minmax(0, 1fr) 22rem;
   gap: var(--wuik-space-3);
   height: 100%;
   min-height: 0;
@@ -343,188 +343,101 @@ wuik-app-shell {
     grid-template-columns: minmax(0, 1fr);
     height: auto;
   }
+}
 
-  .preview-layout__stage {
+/*
+ * The preview stage: the canvas the lifebar is painted on, as large as the
+ * stage allows at the 4:3 shape of the view, over a dark ground like the
+ * fight screen it is made for (whatever the theme), with discreet notes
+ * under it.
+ */
+.preview-layout__canvas-host {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 0;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .preview-layout__canvas-host {
+    flex: none;
+    width: 100%;
     aspect-ratio: 4 / 3;
   }
 }
 
-/*
- * The preview stage: a zoom-and-pan viewport that fits the whole preview,
- * wrapping the fixed-size canvas and the per-element overlays (see
- * .vibe/decisions/004 for why selection is an overlay, not a canvas
- * redraw).
- */
-.elements-panel {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--wuik-space-2);
-  min-height: 0;
-}
-
-.elements-panel__empty {
-  color: var(--wuik-color-text-muted);
-}
-
-.elements-panel__viewport {
-  flex: 1;
-  min-height: 0;
-  border: var(--wuik-border-width) solid var(--wuik-color-border);
-  border-radius: var(--wuik-radius-card);
-  background-color: var(--wuik-color-bg);
-}
-
-.elements-panel__preview {
-  position: relative;
-  background-color: var(--wuik-color-bg);
-}
-
-.elements-panel__canvas {
+.lifebar-preview__canvas {
   display: block;
   image-rendering: pixelated;
+  background: linear-gradient(180deg, #2b3447 0%, #1a2030 60%, #10131b 100%);
+  border-radius: var(--wuik-radius-button);
 }
 
-.elements-panel__overlay {
-  position: absolute;
-  box-sizing: border-box;
-  cursor: pointer;
-}
-
-.elements-panel__overlay--no-sprite {
-  border: 1px dashed var(--wuik-color-border);
-}
-
-.elements-panel__overlay--waiting {
-  border: 1px dashed var(--wuik-color-text-muted);
-}
-
-.elements-panel__overlay--unresolved {
-  border: 1px dashed var(--wuik-color-error);
-}
-
-/*
- * A section whose p1./p2. player-prefixing is malformed (mixed with
- * unprefixed entries, or only one player present) -- a structural error
- * distinct in kind from --unresolved (one bad sprite reference against an
- * otherwise fine layout), so it gets a solid double-line border rather than
- * --unresolved's single dashed one, while staying in the same danger hue.
- * See .vibe/decisions/009-shared-section-per-player-split-and-malformed-state.md.
- */
-.elements-panel__overlay--malformed-prefix {
-  border: 4px double var(--wuik-color-error);
-}
-
-/* With "Outline elements" off, only the selected element's outline shows. */
-.elements-panel__preview--quiet .elements-panel__overlay:not(.is-selected) {
-  border-color: transparent;
-  pointer-events: none;
-}
-
-.elements-panel__overlay.is-selected {
-  border: 2px solid var(--wuik-color-primary);
-}
-
-/* A message above the viewport, not over the preview: element outlines stay
-   visible (and clickable) while the sheet is missing. */
-.elements-panel__waiting-message,
-.elements-panel__notice {
-  margin: 0;
+.preview-layout__status {
+  margin: 0 0 var(--wuik-space-2);
   color: var(--wuik-color-text-muted);
+}
+
+.preview-layout__status[hidden] {
+  display: none;
+}
+
+.preview-layout__notes {
+  margin-top: var(--wuik-space-2);
   font-size: var(--wuik-font-size-sm);
+  color: var(--wuik-color-text-muted);
+}
+
+.preview-layout__notes p {
+  margin: 0;
 }
 
 /*
- * Values to try (backlog item 005): one slider per value the lifebar
- * defines, grouped by player, in the column beside the stage.
+ * The states to try: groups of controls, each a heading over its rows.
  */
-.simulation-controls {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wuik-space-4);
-}
-
-.simulation-controls__group {
+.state-controls__group {
   display: flex;
   flex-direction: column;
   gap: var(--wuik-space-2);
+  padding-bottom: var(--wuik-space-3);
+  margin-bottom: var(--wuik-space-3);
+  border-bottom: 1px solid var(--wuik-color-border);
 }
 
-.simulation-controls__group h4 {
+.state-controls__group h4 {
   margin: 0;
   font-size: var(--wuik-font-size-sm);
+  font-weight: var(--wuik-font-weight-medium);
   color: var(--wuik-color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
-.simulation-controls__row {
+.state-controls__row {
   display: flex;
-  flex-direction: column;
-  gap: var(--wuik-space-1);
+  align-items: center;
+  gap: var(--wuik-space-2);
 }
 
-.simulation-controls__label {
-  font-size: var(--wuik-font-size-sm);
+.state-controls__row > wuik-slider,
+.state-controls__row > wuik-select {
+  flex: 1;
+  min-width: 0;
 }
 
-.simulation-controls__empty {
-  margin: 0;
-  color: var(--wuik-color-text-muted);
+.state-controls__row > .state-controls__count {
+  flex: none;
+  width: 4.5rem;
 }
 
-/*
- * The simulated-value overlay deliberately never reuses
- * `--wuik-color-primary` (selection) or `--wuik-color-error` (unresolved
- * reference) -- `--wuik-color-warning` plus a diagonal-stripe pattern is the
- * cue, so it reads as "diagnostic overlay" regardless of what hue the sprite
- * underneath happens to be, and survives being visible at the same time as a
- * selection highlight. See
- * .vibe/decisions/005-simulation-values-shown-as-diagnostic-overlay-not-authentic-rendering.md.
- */
-.simulation-overlay {
-  position: absolute;
-  box-sizing: border-box;
-  pointer-events: none;
-  overflow: hidden;
+.state-controls__row--wrap {
+  flex-wrap: wrap;
 }
 
-.simulation-overlay--fill {
-  border: 1px dashed var(--wuik-color-warning);
-}
-
-.simulation-overlay__fill-bar {
-  height: 100%;
-  background-color: var(--wuik-color-warning);
-  background-image: repeating-linear-gradient(
-    45deg,
-    rgb(0 0 0 / 15%) 0,
-    rgb(0 0 0 / 15%) 4px,
-    transparent 4px,
-    transparent 8px
-  );
-  opacity: 0.55;
-}
-
-.simulation-overlay__label {
-  position: absolute;
-  top: var(--wuik-space-1);
-  left: var(--wuik-space-1);
-  padding: 0 var(--wuik-space-1);
-  font-size: var(--wuik-font-size-sm);
-  font-weight: var(--wuik-font-weight-medium);
-  color: var(--wuik-color-text);
-  background-color: var(--wuik-color-bg);
-  border: 1px solid var(--wuik-color-warning);
-  border-radius: var(--wuik-space-1);
-  opacity: 1;
-}
-
-.simulation-overlay__badge {
-  padding: 0 var(--wuik-space-1);
-  font-size: var(--wuik-font-size-sm);
-  font-weight: var(--wuik-font-weight-medium);
-  color: var(--wuik-color-text);
-  background-color: var(--wuik-color-warning);
-  border-radius: var(--wuik-space-1);
+[hidden] {
+  display: none;
 }
 
 /*
@@ -544,63 +457,77 @@ wuik-app-shell {
   display: grid;
   flex: 1;
   grid-template-columns: minmax(12rem, 22rem) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
   column-gap: var(--wuik-space-5);
-  row-gap: var(--wuik-space-2);
   min-height: 0;
   height: 100%;
 }
 
-.elements-panel__heading {
-  grid-column: 1;
-  grid-row: 1;
-  margin: 0;
-  font-size: var(--wuik-font-size-sm);
-  font-weight: var(--wuik-font-weight-medium);
-  color: var(--wuik-color-text-muted);
-}
-
 .elements-panel__list {
-  grid-column: 1;
-  grid-row: 2;
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
 }
 
-.elements-panel__detail {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  min-width: 0;
-  overflow-y: auto;
+.elements-panel__list h3 {
+  margin: 0 0 var(--wuik-space-2);
+  font-size: var(--wuik-font-size-sm);
+  font-weight: var(--wuik-font-weight-medium);
+  color: var(--wuik-color-text-muted);
+}
+
+.elements-panel__rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.elements-panel__item {
+  display: flex;
+  align-items: center;
+  gap: var(--wuik-space-2);
+  cursor: pointer;
+}
+
+.elements-panel__item wuik-tag {
+  margin-left: var(--wuik-space-2);
 }
 
 .elements-panel__item-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.element-detail__name {
+.elements-panel__detail {
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.elements-panel__detail h3 {
   margin: 0 0 var(--wuik-space-2);
   font-size: var(--wuik-font-size-lg);
   overflow-wrap: anywhere;
 }
 
-.element-detail__hint {
+.elements-panel__hint {
   margin: 0;
   color: var(--wuik-color-text-muted);
 }
 
-.element-detail__tags {
+.elements-panel__tags {
   display: flex;
   flex-wrap: wrap;
   gap: var(--wuik-space-2);
   margin-bottom: var(--wuik-space-3);
 }
 
-.element-detail__layers {
+.elements-panel__where {
+  margin: 0 0 var(--wuik-space-3);
+}
+
+.elements-panel__sprites {
   display: flex;
   flex-direction: column;
   gap: var(--wuik-space-2);
@@ -611,16 +538,9 @@ wuik-app-shell {
 @media (max-width: 640px) {
   .elements-layout__body {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto;
     align-content: start;
     height: auto;
-  }
-
-  .elements-panel__heading,
-  .elements-panel__list,
-  .elements-panel__detail {
-    grid-column: 1;
-    grid-row: auto;
+    row-gap: var(--wuik-space-3);
   }
 
   .elements-panel__list {
@@ -679,4 +599,12 @@ wuik-app-shell {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--wuik-space-1);
   }
+}
+
+.state-controls__caption {
+  flex: none;
+  min-width: 1.75rem;
+  font-size: var(--wuik-font-size-sm);
+  font-weight: var(--wuik-font-weight-medium);
+  color: var(--wuik-color-text-muted);
 }

@@ -4,9 +4,9 @@ import { expect, test } from "@playwright/test";
 
 /**
  * Visual-regression baselines for the launch screen and the three sections
- * (Preview, Elements, Files) -- driven against a real, purpose-authored
- * lifebar fixture loaded through the app's real folder drop zone, with
- * sprites decoded through the real `lifebar` WASM bridge. See
+ * (Preview, Elements, Files) -- driven against purpose-authored lifebar
+ * fixtures loaded through the app's real folder drop zone, composed by the
+ * real `lifebar` WASM module and painted on the real canvas. See
  * .vibe/decisions/010-visual-regression-fixture-uses-real-sprite-decode.md
  * for why the fixture pairs a synthetic `.def` with the project's existing
  * real `.sff` fixture, and
@@ -14,55 +14,75 @@ import { expect, test } from "@playwright/test";
  * for why the app is served via the plain dev server rather than a build.
  */
 
-// A real folder (fight.def + a byte-for-byte copy of the project's
-// existing real v1-basic.sff sprite fixture -- see fight.def's own header
-// comment and .vibe/decisions/010) uploaded via Playwright's
-// directory-upload support, since the real app only accepts a folder
-// through its `<wuik-file-drop-zone directory>`, not an arbitrary file list.
+// Real folders (a fight.def, a copy of the project's real v1-basic.sff
+// sprite fixture, a bitmap font) uploaded via Playwright's directory-upload
+// support, since the real app only accepts a folder through its
+// `<wuik-file-drop-zone directory>`, not an arbitrary file list.
 const lifebarPackDir = path.resolve(
   import.meta.dirname,
   "fixtures",
   "lifebar-pack",
 );
+const perPlayerSectionsDir = path.resolve(
+  import.meta.dirname,
+  "fixtures",
+  "lifebar-pack-per-player-sections",
+);
 
 const PREVIEW_SELECTOR = ".preview-layout";
+const CANVAS_SELECTOR = ".preview-layout__canvas-host canvas";
 
 type Page = import("@playwright/test").Page;
 
+/** A cheap fingerprint of what the preview canvas shows, or null while it shows nothing. */
+function canvasFingerprint(selector: string): string | null {
+  const canvas = document.querySelector<HTMLCanvasElement>(selector);
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) return null;
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let hash = 0;
+  let painted = false;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] !== 0) painted = true;
+    hash = (hash * 31 + data[i] + data[i + 1] * 3 + data[i + 3] * 7) | 0;
+  }
+  if (!painted) return null;
+  return String(hash);
+}
+
 /**
- * Loads the fixture lifebar pack through the real folder drop zone, then
- * waits for the composite preview to have actually drawn real decoded sprite
- * pixels -- the sprite sheet's async decode-and-draw isn't otherwise
- * observable from the DOM/status text alone. Scans the whole canvas for any
- * non-transparent pixel rather than checking one hardcoded coordinate, so
- * this readiness wait stays valid regardless of where a (possibly
- * regressed) layout actually draws.
+ * Waits for the preview to have painted, then to have come to rest: a life
+ * that just changed trails for a moment, and a baseline must not catch it
+ * halfway.
  */
-async function loadFixtureLifebar(page: Page) {
+async function waitForPicture(page: Page) {
+  await page.waitForFunction(canvasFingerprint, CANVAS_SELECTOR, {
+    timeout: 10_000,
+  });
+  let previous = "";
+  await expect
+    .poll(
+      async () => {
+        const current = await page.evaluate(canvasFingerprint, CANVAS_SELECTOR);
+        const same = current === previous;
+        previous = current ?? "";
+        return same;
+      },
+      { timeout: 15_000, intervals: [500] },
+    )
+    .toBe(true);
+}
+
+/** Loads a fixture folder through the real folder drop zone, in English. */
+async function loadFixture(page: Page, folder: string) {
   await page.goto("/");
-  await page.setInputFiles(
-    'wuik-file-drop-zone input[type="file"]',
-    lifebarPackDir,
-  );
-  await expect(page.locator(".files-section")).toContainText(
-    "Sprite sheet: v1-basic.sff",
-  );
-  await page.waitForFunction(
-    () => {
-      const canvas = document.querySelector<HTMLCanvasElement>(
-        "canvas.elements-panel__canvas",
-      );
-      const ctx = canvas?.getContext("2d");
-      if (!canvas || !ctx) return false;
-      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      for (let i = 3; i < data.length; i += 4) {
-        if (data[i] !== 0) return true;
-      }
-      return false;
-    },
-    undefined,
-    { timeout: 10_000 },
-  );
+  await page.setInputFiles('wuik-file-drop-zone input[type="file"]', folder);
+  await expect(page.locator(CANVAS_SELECTOR)).toBeVisible({ timeout: 20_000 });
+}
+
+async function loadFixtureLifebar(page: Page) {
+  await loadFixture(page, lifebarPackDir);
+  await waitForPicture(page);
 }
 
 test.describe("lifebar viewer screens", () => {
@@ -73,7 +93,7 @@ test.describe("lifebar viewer screens", () => {
     await expect(page).toHaveScreenshot("launch-screen.png");
   });
 
-  test("preview matches its baseline at rest (default simulated values)", async ({
+  test("preview matches its baseline at rest, the lifebar as the middle of a match", async ({
     page,
   }) => {
     await loadFixtureLifebar(page);
@@ -84,33 +104,29 @@ test.describe("lifebar viewer screens", () => {
     );
   });
 
-  test("preview matches its baseline after driving simulated values, with diagnostic overlays visible", async ({
+  test("preview matches its baseline after driving the states, with a hit that has come to rest", async ({
     page,
   }) => {
     await loadFixtureLifebar(page);
 
-    // Section order in the fixture (Files=0, P1 Life=1, P2 Life=2, P1
-    // Power=3, P2 Power=4, Combo=5) gives these slot keys -- see
-    // src/simulation/simulated-values.ts's `detectSimulatableSlots`.
     const driven: Record<string, string> = {
-      "life-1": "35",
-      "life-2": "80",
-      "power-3": "60",
-      "power-4": "15",
-      "combo-5": "12",
+      "life-0": "35",
+      "power-1": "2400",
+      seconds: "12",
     };
-    for (const [slotKey, value] of Object.entries(driven)) {
+    for (const [control, value] of Object.entries(driven)) {
       const slider = page.locator(
-        `wuik-slider[data-slot-key="${slotKey}"] input`,
+        `wuik-slider[data-control="${control}"] input`,
       );
       await slider.fill(value);
       await expect(slider).toHaveValue(value);
     }
-
+    await page.locator('[data-control="hit-1"]').click();
+    await waitForPicture(page);
     await waitForVisualReady(page);
 
     await expect(page.locator(PREVIEW_SELECTOR)).toHaveScreenshot(
-      "preview-with-simulated-values.png",
+      "preview-with-states.png",
     );
   });
 
@@ -127,6 +143,21 @@ test.describe("lifebar viewer screens", () => {
     ).toHaveScreenshot("elements-section.png");
   });
 
+  test("preview outlines the selected element where it is drawn", async ({
+    page,
+  }) => {
+    await loadFixtureLifebar(page);
+    await page.getByRole("tab", { name: "Elements" }).click();
+    await page.locator(".elements-panel__item").nth(1).click();
+    await page.getByRole("tab", { name: "Preview" }).click();
+    await waitForPicture(page);
+    await waitForVisualReady(page);
+
+    await expect(page.locator(PREVIEW_SELECTOR)).toHaveScreenshot(
+      "preview-with-outline.png",
+    );
+  });
+
   test("files section matches its baseline", async ({ page }) => {
     await loadFixtureLifebar(page);
     await page.getByRole("tab", { name: "Files" }).click();
@@ -134,6 +165,20 @@ test.describe("lifebar viewer screens", () => {
 
     await expect(page.locator(".files-section")).toHaveScreenshot(
       "files-section.png",
+    );
+  });
+
+  test("preview says the library draws nothing of a lifebar of the older per-player sections", async ({
+    page,
+  }) => {
+    await loadFixture(page, perPlayerSectionsDir);
+    await expect(page.locator(".preview-layout__status")).toContainText(
+      "draws nothing of this lifebar",
+    );
+    await waitForVisualReady(page);
+
+    await expect(page.locator(PREVIEW_SELECTOR)).toHaveScreenshot(
+      "preview-nothing-composed.png",
     );
   });
 });

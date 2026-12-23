@@ -2,10 +2,14 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  closeLifebarView,
+  composeLifebarView,
   loadSpriteSheet,
+  openLifebarView,
   readLifebarDocument,
+  readViewGlyph,
   resetLifebarBridgeForTests,
-  resolveSpritePixels,
+  resolveLoadedSprites,
 } from "./lifebar-bridge.ts";
 import { lifebarWasmTestOptions } from "./lifebar-wasm-test-options.ts";
 
@@ -166,14 +170,14 @@ describe("loadSpriteSheet", () => {
   });
 });
 
-describe("resolveSpritePixels", () => {
+describe("resolveLoadedSprites", () => {
+  // The sprites are decoded without waiting, once the module is up.
+  beforeEach(async () => {
+    await loadSpriteSheet(sffBytes, lifebarWasmTestOptions);
+  });
+
   it("decodes a real sprite's pixels at its correct dimensions", async () => {
-    const [result] = await resolveSpritePixels(
-      sffBytes,
-      [[0, 0]],
-      null,
-      lifebarWasmTestOptions,
-    );
+    const [result] = resolveLoadedSprites(sffBytes, [[0, 0]]);
 
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("expected ok result");
@@ -184,15 +188,10 @@ describe("resolveSpritePixels", () => {
   });
 
   it("decodes several sprites in one batched call, one typed result per request in order", async () => {
-    const results = await resolveSpritePixels(
-      sffBytes,
-      [
-        [0, 0],
-        [999, 999],
-      ],
-      null,
-      lifebarWasmTestOptions,
-    );
+    const results = resolveLoadedSprites(sffBytes, [
+      [0, 0],
+      [999, 999],
+    ]);
 
     expect(results).toHaveLength(2);
     expect(results[0].ok).toBe(true);
@@ -200,12 +199,7 @@ describe("resolveSpritePixels", () => {
   });
 
   it("returns a distinguishable error for a sprite that doesn't exist, instead of throwing", async () => {
-    const [result] = await resolveSpritePixels(
-      sffBytes,
-      [[999, 999]],
-      null,
-      lifebarWasmTestOptions,
-    );
+    const [result] = resolveLoadedSprites(sffBytes, [[999, 999]]);
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("expected error result");
@@ -215,12 +209,7 @@ describe("resolveSpritePixels", () => {
   it("returns a typed error instead of throwing for malformed sffBytes", async () => {
     const garbageBytes = textBytes("this is not a valid .sff file");
 
-    const [result] = await resolveSpritePixels(
-      garbageBytes,
-      [[0, 0]],
-      null,
-      lifebarWasmTestOptions,
-    );
+    const [result] = resolveLoadedSprites(garbageBytes, [[0, 0]]);
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("expected error result");
@@ -228,21 +217,130 @@ describe("resolveSpritePixels", () => {
   });
 });
 
-describe("resolveSpritePixels after an internal module error", () => {
+describe("resolveLoadedSprites after an internal module error", () => {
+  beforeEach(async () => {
+    await loadSpriteSheet(sffBytes, lifebarWasmTestOptions);
+  });
+
   it("answers every request with the module's error when one request panics the call", async () => {
     // A null request makes the module panic mid-batch; it recovers into a
     // single error entry, not one entry per request.
-    const results = await resolveSpritePixels(
-      sffBytes,
-      [[0, 0], null as unknown as [number, number]],
-      null,
-      lifebarWasmTestOptions,
-    );
+    const results = resolveLoadedSprites(sffBytes, [
+      [0, 0],
+      null as unknown as [number, number],
+    ]);
 
     expect(results).toHaveLength(2);
     expect(results.map((r) => r.ok)).toEqual([false, false]);
     const first = results[0];
     if (first.ok) throw new Error("expected error result");
     expect(first.error).toContain("invalid argument");
+  });
+});
+
+const viewDef = [
+  "[Info]",
+  "localcoord = 320,240",
+  "[Files]",
+  "sff = v1-basic.sff",
+  "[Lifebar]",
+  "p1.pos = 8,8",
+  "p1.bg0.spr = 0,0",
+  "p1.range.x = 0,56",
+  "p2.pos = 180,8",
+  "p2.bg0.spr = 0,0",
+  "p2.range.x = 0,56",
+].join("\n");
+
+const fighter = { name: "A", life: 100, lifeMax: 100 };
+const side = {
+  team: { mode: "single", size: 1 },
+  fighters: [fighter],
+};
+const matchState = JSON.stringify({ sides: [side, side], seconds: 60 });
+
+function viewFiles(): Record<string, Uint8Array> {
+  return { "fight.def": textBytes(viewDef), "v1-basic.sff": sffBytes };
+}
+
+describe("the lifebar view", () => {
+  it("opens a lifebar and composes a list holding the sprite its bar names", async () => {
+    const opened = await openLifebarView(
+      "fight.def",
+      viewFiles(),
+      lifebarWasmTestOptions,
+    );
+    if (!opened.ok) throw new Error(opened.error);
+    expect(opened.info.sheet).toBe("v1-basic.sff");
+
+    const composed = composeLifebarView(opened.view, matchState, 0);
+    if (!composed.ok) throw new Error(composed.error);
+    const list = JSON.parse(composed.list) as { ops: number[][] };
+    const sprites = list.ops.filter((op) => op[0] === 0);
+    expect(sprites.map((op) => [op[1], op[2]])).toEqual([
+      [0, 0],
+      [0, 0],
+    ]);
+    expect(closeLifebarView(opened.view)).toEqual({ ok: true });
+  });
+
+  it("returns a typed error when the lifebar file is not among the files", async () => {
+    const opened = await openLifebarView(
+      "missing.def",
+      viewFiles(),
+      lifebarWasmTestOptions,
+    );
+    expect(opened.ok).toBe(false);
+    if (opened.ok) throw new Error("expected error result");
+    expect(opened.error.length).toBeGreaterThan(0);
+  });
+
+  it("returns a typed error instead of rejecting when the module cannot be fetched", async () => {
+    const opened = await openLifebarView("fight.def", viewFiles(), {
+      ...lifebarWasmTestOptions,
+      fetchWasmBytes: async () => {
+        throw new Error("network down");
+      },
+    });
+    expect(opened).toEqual({ ok: false, error: "network down" });
+  });
+
+  it("returns a typed error for a closed view and for a state that is not JSON", async () => {
+    const opened = await openLifebarView(
+      "fight.def",
+      viewFiles(),
+      lifebarWasmTestOptions,
+    );
+    if (!opened.ok) throw new Error(opened.error);
+
+    const broken = composeLifebarView(opened.view, "{not json", 0);
+    expect(broken.ok).toBe(false);
+
+    closeLifebarView(opened.view);
+    const closed = composeLifebarView(opened.view, matchState, 0);
+    expect(closed.ok).toBe(false);
+    expect(closeLifebarView(opened.view).ok).toBe(false);
+  });
+
+  it("returns a typed error for a glyph of a lifebar without fonts", async () => {
+    const opened = await openLifebarView(
+      "fight.def",
+      viewFiles(),
+      lifebarWasmTestOptions,
+    );
+    if (!opened.ok) throw new Error(opened.error);
+    const glyph = readViewGlyph(opened.view, 1, 0, 65);
+    expect(glyph.ok).toBe(false);
+    closeLifebarView(opened.view);
+  });
+});
+
+describe("the lifebar view before the module is up", () => {
+  it("answers typed errors instead of throwing", () => {
+    Reflect.deleteProperty(globalThis, "OpenKakutouLifebar");
+    expect(composeLifebarView(1, matchState, 0).ok).toBe(false);
+    expect(readViewGlyph(1, 0, 0, 65).ok).toBe(false);
+    expect(closeLifebarView(1).ok).toBe(false);
+    expect(resolveLoadedSprites(sffBytes, [[0, 0]])[0].ok).toBe(false);
   });
 });

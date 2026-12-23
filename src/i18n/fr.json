@@ -9,36 +9,18 @@
   "elements": {
     "heading": "Dans cette barre de vie ({{count}})",
     "empty": "Cette barre de vie ne contient aucun élément reconnu.",
-    "unnamed": "(élément sans nom)",
-    "noSpriteLayers": "Aucun calque de sprite sur cet élément.",
-    "waitingForSheet": "Chargez une feuille de sprites pour prévisualiser les sprites de cet élément.",
-    "unresolvedSprite": "Référence de sprite introuvable dans la feuille chargée : {{refs}}",
-    "waitingMessage": "Aucune feuille de sprites chargée : l'aperçu montre seulement où se trouve chaque élément.",
-    "malformedMixedPrefixing": "Mélange des entrées préfixées p1./p2. et des entrées non préfixées ; la disposition par joueur ne peut pas être déterminée.",
-    "malformedOneSidedPrefixing": "Seules les entrées d'un joueur (p1. ou p2.) sont présentes ; la disposition par joueur ne peut pas être déterminée.",
-    "viewportLabel": "Aperçu de la barre de vie, zoom et déplacement",
-    "statusMalformed": "mal formé",
-    "statusNotFound": "sprite introuvable",
-    "loadingMessage": "Lecture de la feuille de sprites…",
     "detail": {
       "select": "Sélectionnez un élément pour voir de quoi il est fait.",
       "line": "ligne {{line}}",
-      "position": "pos {{x}}, {{y}}",
-      "layerMalformed": "Calque {{index}} : la référence de sprite n'est pas un couple groupe, image, avec le décalage {{x}}, {{y}}",
-      "layerNoSheet": "Calque {{index}} : sprite {{ref}} (aucune feuille de sprites chargée), avec le décalage {{x}}, {{y}}",
-      "layerNotFound": "Calque {{index}} : sprite {{ref}} introuvable dans la feuille de sprites, avec le décalage {{x}}, {{y}}",
-      "layerFound": "Calque {{index}} : sprite {{ref}} ({{width}} × {{height}}) avec le décalage {{x}}, {{y}}"
+      "spriteNoSheet": "{{key}} : sprite {{ref}} (aucune feuille de sprites chargée)",
+      "spriteMissing": "{{key}} : le sprite {{ref}} n'est pas dans la feuille de sprites",
+      "spriteFound": "{{key}} : sprite {{ref}} ({{width}} × {{height}})",
+      "otherMode": "Dessiné seulement dans le mode {{mode}} : choisissez-le dans les options d'équipe pour le voir.",
+      "noSprite": "Cet élément ne nomme aucun sprite à lui (texte ou animation) : il n'a donc pas de contour.",
+      "notDrawn": "Non dessiné dans cet état.",
+      "drawnAt": "Dessiné en {{x}}, {{y}}, {{w}} × {{h}} (dans la vue de 320 × 240)."
     },
-    "noLayersNotice": "Rien ne peut être dessiné : les éléments de cette barre de vie nomment leurs sprites d'une façon que le visualiseur ne lit pas encore (par exemple bg0.spr, mid.spr, front.spr) ; seuls les emplacements et les valeurs s'affichent."
-  },
-  "simulation": {
-    "playerHeading": "P{{player}}",
-    "lifeLabel": "P{{player}} — Vie",
-    "powerLabel": "P{{player}} — Puissance",
-    "comboLabel": "Combo",
-    "empty": "Cette barre de vie n'a aucune section de vie, de puissance ou de combo à essayer.",
-    "lifeHeading": "Vie",
-    "powerHeading": "Puissance"
+    "listLabel": "Éléments de la barre de vie"
   },
   "input": {
     "folderLabel": "Sélectionnez un dossier de barre de vie (contenant son fichier .def, par ex. fight.def)",
@@ -74,7 +56,7 @@
       "files": "Fichiers"
     },
     "help": {
-      "preview": "La barre de vie telle que ses sprites la placent. Changez une valeur : l'aperçu suit aussitôt.",
+      "preview": "La barre de vie comme un combat la dessine. Changez un état et l'aperçu suit aussitôt.",
       "elements": "Chaque partie de la barre de vie reconnue par le visualiseur. Sélectionnez-en une pour voir de quoi elle est faite et où elle se trouve dans l'aperçu.",
       "files": "Le fichier de la barre de vie, sa feuille de sprites et les sections que le visualiseur a lues ou ignorées."
     },
@@ -84,14 +66,24 @@
     }
   },
   "preview": {
-    "valuesHeading": "Valeurs à essayer",
-    "outlines": "Entourer les éléments"
+    "valuesHeading": "États à essayer",
+    "opening": "Ouverture de la barre de vie…",
+    "blank": "La bibliothèque ne dessine rien de cette barre de vie : elle compose les sections du format d'Ikemen GO ([Lifebar], [Powerbar], [Face], …), et ce fichier n'en a aucune qu'elle sache composer.",
+    "error": "La barre de vie n'a pas pu être dessinée : {{message}}",
+    "standIn": "Les portraits sont une doublure dessinée par le visualiseur, pas ceux d'un personnage.",
+    "unsupportedLine": "Cette barre de vie demande aussi {{what}}, que le visualiseur ne dessine pas (voir Fichiers).",
+    "unsupported": {
+      "tint": "des teintes",
+      "slant": "des éléments inclinés",
+      "blend": "des fusions",
+      "truetype": "des polices TrueType"
+    }
   },
   "launchScreen": {
-    "intro": "Voyez une barre de vie MUGEN ou Ikemen GO comme un combat la montre, essayez ses valeurs de vie, de puissance et de combo, et vérifiez de quoi elle est faite.",
+    "intro": "Voyez une barre de vie MUGEN ou Ikemen GO comme un combat l'affiche, essayez ses états et vérifiez de quoi elle est faite.",
     "features": {
-      "preview": "voir la barre de vie comme ses sprites la placent et changer ses valeurs de vie, de puissance et de combo.",
-      "elements": "lister chaque partie reconnue, avec sa position et ses calques de sprites.",
+      "preview": "voir la barre de vie comme un combat la dessine et essayer ses états : vie, puissance, chrono, rounds, combo et annonces.",
+      "elements": "lister chaque partie reconnue par le visualiseur et voir où l'aperçu la dessine.",
       "files": "vérifier le fichier de la barre de vie, sa feuille de sprites et les sections ignorées."
     }
   },
@@ -102,6 +94,74 @@
     "spriteLoading": "Lecture de la feuille de sprites…",
     "recognizedHeading": "Sections reconnues ({{count}})",
     "skippedHeading": "Sections ignorées ({{count}})",
-    "skippedHint": "Le visualiseur ne dessine pas ces sections : elles sont absentes de l'aperçu."
+    "skippedHint": "Le visualiseur ne dessine pas ces sections : elles sont absentes de l'aperçu.",
+    "unsupported": {
+      "tint": "Teintes (effets de palette)",
+      "slant": "Éléments inclinés ou tournés",
+      "blend": "Fusions (transparence, additif)",
+      "truetype": "Polices TrueType",
+      "place": "[{{section}}] ligne {{line}}",
+      "more": "et {{count}} de plus"
+    },
+    "previewHeading": "Aperçu",
+    "viewError": "La bibliothèque n'a pas pu ouvrir cette barre de vie",
+    "viewSheet": "Feuille dessinée",
+    "unreadable": "{{path}} : n'a pas pu être lu",
+    "viewProblems": "Fichiers que la barre de vie nomme et que l'aperçu n'a pas pu charger :",
+    "unsupportedHeading": "Demandé, non dessiné par le visualiseur",
+    "unsupportedHint": "La barre de vie les demande ; l'aperçu la dessine sans eux."
+  },
+  "controls": {
+    "player": "Joueur {{n}}",
+    "call": {
+      "round": "Round",
+      "fight": "Fight",
+      "ko": "K.O.",
+      "dko": "Double K.O.",
+      "timeover": "Temps écoulé",
+      "win": "Victoire",
+      "draw": "Égalité"
+    },
+    "winKind": {
+      "normal": "Normale",
+      "special": "Spéciale",
+      "hyper": "Hyper",
+      "cheese": "Cheese",
+      "time": "Temps écoulé",
+      "throw": "Projection",
+      "suicide": "Suicide"
+    },
+    "mode": {
+      "single": "Un contre un",
+      "simul": "Simul",
+      "turns": "Tour par tour",
+      "tag": "Tag"
+    },
+    "life": "Vie",
+    "hit": "Coup",
+    "power": "Puissance",
+    "level": "Niveau",
+    "guard": "Garde",
+    "stun": "Étourdissement",
+    "redLife": "Vie rouge",
+    "timer": "Chrono et round",
+    "noTimeLimit": "Sans limite de temps",
+    "round": "Round",
+    "wins": "Rounds gagnés",
+    "combo": "Coups du combo",
+    "calls": "Annonces",
+    "callClear": "Effacer",
+    "winner": "Vainqueur de l'annonce Victoire",
+    "team": "Équipe et noms",
+    "modeLabel": "Mode d'équipe",
+    "size": "Combattants par camp",
+    "name": "{{player}}, combattant {{n}}",
+    "sideShort": "J{{n}}",
+    "levelOf": "Niveau de puissance {{n}}, {{player}}",
+    "winsOf": "Rounds gagnés, {{player}}",
+    "winKindOf": "Façon dont les rounds ont été gagnés, {{player}}",
+    "perfectOf": "Perfect, {{player}}",
+    "timeShort": "Temps",
+    "seconds": "Secondes restantes"
   }
 }

@@ -75,11 +75,15 @@ describe("renderLifebarFolderInput", () => {
       fileOptions: { ...defFileOptions("[Files]\nfont1 = font.def") },
     });
 
-    await selectViaPicker(root, [
-      withRelativePath(makeFile("fight.def"), "pack/fight.def"),
-    ]);
+    const pickedFile = withRelativePath(
+      makeFile("fight.def"),
+      "pack/fight.def",
+    );
+    await selectViaPicker(root, [pickedFile]);
 
     expect(onLoaded).toHaveBeenCalledWith({
+      relativePath: "pack/fight.def",
+      files: [{ file: pickedFile, relativePath: "pack/fight.def" }],
       document: {
         sections: [
           {

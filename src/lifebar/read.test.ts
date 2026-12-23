@@ -161,7 +161,8 @@ describe("readLifebar", () => {
 // (backlog item 006), now read through the shared lifebar library. See
 // testdata/README.md for what each fixture is and where it came from.
 // `Info`, `FightFx`, embedded `Begin Action N` animation blocks and the
-// `Guardbar`/`Stunbar` families stay unrecognized on purpose.
+// `Begin Action` blocks stay unrecognized on purpose; `Guardbar`/`Stunbar` are
+// recognized since the preview draws them (backlog item 017).
 describe("readLifebar — real-file fixtures (item 006)", () => {
   it("reads a real classic-MUGEN-convention pack, asserting its actual recognized structure", async () => {
     const result = await readLifebar(
@@ -244,6 +245,8 @@ describe("readLifebar — real-file fixtures (item 006)", () => {
       "Powerbar",
       "Combo",
       "WinIcon",
+      "Guardbar",
+      "Stunbar",
     ]);
 
     const files = result.document.sections[0];
@@ -284,8 +287,6 @@ describe("readLifebar — real-file fixtures (item 006)", () => {
     expect(result.warnings).toEqual([
       'line 3: unrecognized section "Info" skipped.',
       'line 21: unrecognized section "FightFx" skipped.',
-      'line 268: unrecognized section "Guardbar" skipped.',
-      'line 299: unrecognized section "Stunbar" skipped.',
     ]);
   });
 

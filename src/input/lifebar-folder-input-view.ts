@@ -28,6 +28,10 @@ export interface LifebarFolderInputViewOptions {
     document: LifebarDocument;
     fileName: string;
     warnings: string[];
+    /** The lifebar file's path among `files`. */
+    relativePath: string;
+    /** Every file of the picked folder, for what opens the lifebar for composing. */
+    files: readonly GatheredFile[];
   }) => void;
   /** Forwarded to the read/parse layer; injectable for testing. */
   fileOptions?: LifebarFolderInputOptions;
@@ -476,6 +480,8 @@ export function renderLifebarFolderInput(
         document: result.document,
         fileName: result.fileName,
         warnings: result.warnings,
+        relativePath: result.relativePath,
+        files: lastGatheredFiles,
       });
 
       const spriteSheetResult = await loadSpriteSheetFromFolderFiles(

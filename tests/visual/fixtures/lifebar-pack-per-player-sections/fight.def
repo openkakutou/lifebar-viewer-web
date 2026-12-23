@@ -1,0 +1,35 @@
+; Purpose-authored fixture for the visual-regression suite
+; (tests/visual/lifebar-preview.visual.spec.ts) -- not a real community pack.
+; It is written with the older per-player sections (`[P1 Life Bar]`) and
+; numbered sprite entries (`0.spr`), which the lifebar library does not
+; compose (it reads the sections of Ikemen GO's format: `[Lifebar]`,
+; `[Powerbar]`, ...), to pin what the preview says about such a file.
+; v1-basic.sff is a byte-for-byte copy of src/wasm/testdata/v1-basic.sff.
+
+[Files]
+sff = v1-basic.sff
+
+[P1 Life Bar]
+pos = 20,20
+0.spr = 0,0
+0.offset = 0,0
+
+[P2 Life Bar]
+pos = 460,20
+0.spr = 0,0
+0.offset = 0,0
+
+[P1 Power Bar]
+pos = 20,140
+0.spr = 0,0
+0.offset = 0,0
+
+[P2 Power Bar]
+pos = 460,140
+0.spr = 0,0
+0.offset = 0,0
+
+; Deliberately no sprite layer -- exercises the "no sprite layers on this
+; element" placeholder state alongside the resolved-sprite elements above.
+[Combo]
+pos = 280,350

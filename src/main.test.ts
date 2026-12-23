@@ -50,6 +50,8 @@ describe("renderApp", () => {
     resetSffSpriteSheetForTests();
     resetLifebarBridgeForTests();
     stubLifebarWasmFetch();
+    // jsdom draws nothing and logs an error for every canvas context asked of it.
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   });
 
   afterEach(() => {
@@ -146,11 +148,6 @@ describe("renderApp", () => {
     });
 
     expect(root.querySelectorAll(".elements-panel__item")).toHaveLength(2);
-    // No .sff candidate was in the folder, so the preview says so rather than
-    // showing an error.
-    expect(
-      root.querySelector(".elements-panel__waiting-message"),
-    ).not.toBeNull();
   });
 
   it("shows no elements panel before any lifebar folder has loaded", () => {

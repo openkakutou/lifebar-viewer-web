@@ -26,14 +26,14 @@ const FEATURES: readonly {
     sectionKey: "shell.section.preview",
     sectionDefault: "Preview",
     textDefault:
-      "see the lifebar as its sprites place it and move its life, power and combo values.",
+      "see the lifebar as a match draws it and try its states: life, power, timer, rounds, combo and calls.",
   },
   {
     id: "elements",
     sectionKey: "shell.section.elements",
     sectionDefault: "Elements",
     textDefault:
-      "list every part the viewer recognized, with its position and sprite layers.",
+      "list every part the viewer recognized and see where the preview draws it.",
   },
   {
     id: "files",
@@ -102,7 +102,7 @@ export function renderLaunchScreen(
     localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
     intro.textContent = t(
       "launchScreen.intro",
-      "See a MUGEN or Ikemen GO lifebar the way a match shows it, try its life, power and combo values, and check what it is made of.",
+      "See a MUGEN or Ikemen GO lifebar the way a match shows it, try its states, and check what it is made of.",
     );
     for (const { feature, name, text } of featureItems) {
       name.textContent = t(feature.sectionKey, feature.sectionDefault);

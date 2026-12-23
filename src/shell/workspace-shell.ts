@@ -3,12 +3,12 @@
 // time and no page-level scroll. See .ux/screens/workspace-shell.md and
 // .ux/decisions/001-lifebar-viewer-structure.md.
 //
-// The Preview section is the heart of the app: the preview takes all the
-// room there is and the values to try sit beside it, acting at once. The
-// Elements section lists what the lifebar is made of; selecting an element
-// there (or in the preview) outlines it in the preview. The sections stay
-// mounted when hidden, so a selection, a simulated value and the preview's
-// zoom survive a switch.
+// The Preview section is the heart of the app: the lifebar as a match draws
+// it (the library composes the list, a canvas paints it) takes all the room
+// there is and the states to try sit beside it, acting at once. The Elements
+// section lists what the lifebar is made of; selecting an element there
+// outlines it where the preview draws it. The sections stay mounted when
+// hidden, so a selection and the states survive a switch.
 import type {
   TabChangeDetail,
   WuikLocaleSwitcherElement,
@@ -18,20 +18,44 @@ import { getSffSpriteSheet } from "../document/sff-sprite-sheet-store.ts";
 import {
   type ElementSelection,
   type ElementsPanelHandle,
-  type ElementsPanelOptions,
   renderElementsPanel,
 } from "../elements/elements-panel.ts";
+import {
+  type LifebarElement,
+  detectFaceScale,
+  detectFeatures,
+  elementShownInMode,
+  spriteKeysOf,
+} from "../elements/lifebar-elements.ts";
 import { getI18n, onLocaleChange, t } from "../i18n/i18n.ts";
+import type { GatheredFile } from "../input/folder-entries.ts";
 import {
   type LifebarFolderInputViewOptions,
   renderLifebarFolderInput,
 } from "../input/lifebar-folder-input-view.ts";
+import { readFileAsBytes } from "../input/sprite-sheet-folder-input.ts";
 import {
-  defaultSimulatedValue,
-  detectSimulatableSlots,
-} from "../simulation/simulated-values.ts";
-import { renderSimulationControls } from "../simulation/simulation-controls.ts";
-import { type SpriteSheetState, renderFilesSection } from "./files-section.ts";
+  type LifebarPreview,
+  createLifebarPreview,
+} from "../preview/lifebar-preview.ts";
+import {
+  type MatchControls,
+  defaultMatchControls,
+} from "../preview/match-state.ts";
+import { standInSize } from "../preview/stand-in.ts";
+import { renderStateControls } from "../preview/state-controls.ts";
+import { type Unsupported, findUnsupported } from "../preview/unsupported.ts";
+import { collectViewFiles } from "../preview/view-files.ts";
+import {
+  type LifebarBridgeOptions,
+  closeLifebarView,
+  openLifebarView,
+} from "../wasm/lifebar-bridge.ts";
+import {
+  type SpriteSheetState,
+  type ViewReport,
+  renderFilesSection,
+} from "./files-section.ts";
 
 // The app's own brand name -- a proper noun, deliberately never translated
 // (see .vibe/decisions/007-i18n-integration-approach.md).
@@ -57,7 +81,7 @@ const SECTIONS: readonly SectionDefinition[] = [
     labelDefault: "Preview",
     helpKey: "shell.help.preview",
     helpDefault:
-      "The lifebar as its sprites place it. Move a value and the preview follows at once.",
+      "The lifebar as a match draws it. Change a state and the preview follows at once.",
   },
   {
     id: "elements",
@@ -80,17 +104,23 @@ const SECTIONS: readonly SectionDefinition[] = [
 export interface WorkspaceShellOptions {
   /** What the "Open another lifebar" dialog's folder input reports and reads through. */
   input: LifebarFolderInputViewOptions;
-  /** Forwarded to the elements panel; injectable for testing. */
-  elements?: Pick<
-    ElementsPanelOptions,
-    "resolveSpritePixels" | "bridgeOptions" | "getContext2d" | "drawSprite"
-  >;
+  /** Forwarded to the library bridge that opens the lifebar for the preview; injectable for testing. */
+  bridgeOptions?: LifebarBridgeOptions;
+  /** Reads a file's bytes for the preview; injectable for testing. */
+  readFileBytes?: (file: File) => Promise<Uint8Array>;
+}
+
+/** The folder a lifebar was loaded from: what opens it for the preview. */
+export interface LifebarSource {
+  /** The lifebar file's path among `files`. */
+  relativePath: string;
+  files: readonly GatheredFile[];
 }
 
 /** What the app tells the shell as a lifebar and its sprite sheet arrive. */
 export interface WorkspaceHandle {
   /** A lifebar was loaded (the first one or a new one): read it from the stores and start over. */
-  showLifebar(): void;
+  showLifebar(source: LifebarSource): void;
   /** The sprite sheet of the lifebar settled, or is still being read. */
   setSpriteSheet(state: SpriteSheetState): void;
 }
@@ -98,7 +128,16 @@ export interface WorkspaceHandle {
 /** Same "torn down at the top of every call" shape as the other screens' subscriptions. */
 let currentUnsubscribeLocaleChange: (() => void) | undefined;
 let currentStopFollowingViewport: (() => void) | undefined;
-let currentPanelHandle: ElementsPanelHandle | undefined;
+let currentPreview: LifebarPreview | undefined;
+let currentViewHandle: number | undefined;
+
+/** Stops the preview and forgets the opened lifebar in the library. */
+function closeCurrentView(): void {
+  currentPreview?.destroy();
+  currentPreview = undefined;
+  if (currentViewHandle !== undefined) closeLifebarView(currentViewHandle);
+  currentViewHandle = undefined;
+}
 
 /**
  * Keeps `tabs` vertical on a wide viewport and horizontal on a narrow one,
@@ -239,8 +278,7 @@ export function renderWorkspaceShell(
   currentUnsubscribeLocaleChange = undefined;
   currentStopFollowingViewport?.();
   currentStopFollowingViewport = undefined;
-  currentPanelHandle?.destroy();
-  currentPanelHandle = undefined;
+  closeCurrentView();
   root.replaceChildren();
 
   const shell = document.createElement("wuik-app-shell");
@@ -314,15 +352,18 @@ export function renderWorkspaceShell(
   shell.appendChild(tabs);
   root.appendChild(shell);
 
-  // --- Preview section: the stage, with the values beside it --------------
-  const outlineSwitch = document.createElement("wuik-switch");
-  outlineSwitch.slot = "actions";
-  outlineSwitch.className = "workspace-shell__outline-switch";
-  preview.header.appendChild(outlineSwitch);
-
+  // --- Preview section: the stage, with the states beside it ---------------
   const stagePanel = panelWithHeading("preview-layout__stage");
-  // The section header already names the stage; only the values panel has a title.
+  // The section header already names the stage; only the states panel has a title.
   stagePanel.heading.remove();
+  const stageHost = document.createElement("div");
+  stageHost.className = "preview-layout__canvas-host";
+  const stageStatus = document.createElement("p");
+  stageStatus.className = "preview-layout__status";
+  stageStatus.setAttribute("role", "status");
+  const stageNotes = document.createElement("div");
+  stageNotes.className = "preview-layout__notes";
+  stagePanel.body.append(stageStatus, stageHost, stageNotes);
   const valuesPanel = panelWithHeading("preview-layout__values");
   const layout = document.createElement("div");
   layout.className = "preview-layout";
@@ -344,42 +385,108 @@ export function renderWorkspaceShell(
 
   // --- State shared by the sections ---------------------------------------
   // Persisted across re-renders so a selected element stays selected once the
-  // sprite sheet resolves and the preview re-renders with real sprites.
+  // sprite sheet resolves.
   const elementSelection: ElementSelection = { index: null };
-  // Simulated values (backlog item 005), keyed by `SimulatableSlot.key`.
-  const simulatedValues: Record<string, number> = {};
+  let selectedElement: LifebarElement | null = null;
+  let controls: MatchControls = defaultMatchControls();
+  let features = { guard: false, stun: false, redLife: false };
+  let faceScale = 1;
   let spriteSheetState: SpriteSheetState = { kind: "loading" };
-  let showOutlines = false;
+  let viewReport: ViewReport | null = null;
+  let panelHandle: ElementsPanelHandle | undefined;
+  /** What the stage says in place of, or beside, the picture. */
+  let stageMessage: {
+    kind: "opening" | "error" | "blank";
+    text?: string;
+  } | null = null;
+  // A lifebar opened later than another was asked for is dropped.
+  let openingToken = 0;
+
+  function showStageStatus(): void {
+    stageStatus.hidden = stageMessage === null;
+    if (stageMessage === null) {
+      stageStatus.textContent = "";
+      return;
+    }
+    if (stageMessage.kind === "opening") {
+      stageStatus.textContent = t("preview.opening", "Opening the lifebar…");
+    } else if (stageMessage.kind === "blank") {
+      stageStatus.textContent = t(
+        "preview.blank",
+        "The library draws nothing of this lifebar: it composes the sections of Ikemen GO's format ([Lifebar], [Powerbar], [Face], …), and this file has none it can compose.",
+      );
+    } else {
+      stageStatus.textContent = t(
+        "preview.error",
+        "The lifebar could not be drawn: {{message}}",
+        { message: stageMessage.text ?? "" },
+      );
+    }
+  }
+
+  function showStageNotes(): void {
+    stageNotes.replaceChildren();
+    if (currentPreview === undefined) return;
+    const standIn = document.createElement("p");
+    standIn.textContent = t(
+      "preview.standIn",
+      "Portraits are a stand-in drawn by the viewer, not a character's own.",
+    );
+    stageNotes.appendChild(standIn);
+    const unsupported = viewReport?.unsupported ?? [];
+    if (unsupported.length === 0) return;
+    const names = unsupported.map((item) => unsupportedName(item.kind));
+    const line = document.createElement("p");
+    line.textContent = t(
+      "preview.unsupportedLine",
+      "This lifebar also asks for {{what}}, which the viewer does not draw (see Files).",
+      { what: names.join(", ") },
+    );
+    stageNotes.appendChild(line);
+  }
+
+  function applyOutline(): void {
+    if (currentPreview === undefined) return;
+    const element = selectedElement;
+    if (
+      element === null ||
+      element.sprites.length === 0 ||
+      !elementShownInMode(element, controls.mode)
+    ) {
+      currentPreview.setOutline(null);
+      return;
+    }
+    let side: 0 | 1 | null = null;
+    if (element.player !== null) side = element.player % 2 === 1 ? 0 : 1;
+    currentPreview.setOutline({ sprites: spriteKeysOf(element), side });
+  }
 
   function refreshControls(): void {
-    renderSimulationControls(
-      valuesPanel.body,
-      getLifebarDocument()?.document ?? null,
-      simulatedValues,
-      (key, value) => {
-        simulatedValues[key] = value;
-        currentPanelHandle?.setSimulatedValues(simulatedValues);
+    renderStateControls(valuesPanel.body, {
+      controls,
+      features,
+      currentTick: () => currentPreview?.currentTick() ?? 0,
+      prepareCall: (name) => currentPreview?.prepareCall(name),
+      onChange: () => {
+        panelHandle?.setMode(controls.mode);
+        applyOutline();
+        currentPreview?.wake();
       },
-    );
+    });
   }
 
   function refreshElementsPanel(): void {
-    currentPanelHandle?.destroy();
     const sheet = getSffSpriteSheet();
-    currentPanelHandle = renderElementsPanel(
-      stagePanel.body,
-      getLifebarDocument()?.document ?? null,
-      sheet?.spriteGroups ?? null,
-      sheet?.sffBytes ?? null,
-      {
-        ...options.elements,
-        listRoot: elementsBody,
-        selection: elementSelection,
-        simulatedValues,
-        showOutlines,
-        spriteSheetLoading: spriteSheetState.kind === "loading",
+    panelHandle = renderElementsPanel(elementsBody, {
+      document: getLifebarDocument()?.document ?? null,
+      spriteGroups: sheet?.spriteGroups ?? null,
+      mode: controls.mode,
+      selection: elementSelection,
+      onSelect: (element) => {
+        selectedElement = element;
+        applyOutline();
       },
-    );
+    });
   }
 
   function refreshFiles(): void {
@@ -393,6 +500,7 @@ export function renderWorkspaceShell(
       document: loaded.document,
       warnings: loaded.warnings,
       spriteSheet: spriteSheetState,
+      view: viewReport,
     });
   }
 
@@ -400,11 +508,7 @@ export function renderWorkspaceShell(
     for (const section of sections) translateHeader(section);
     valuesPanel.heading.textContent = t(
       "preview.valuesHeading",
-      "Values to try",
-    );
-    outlineSwitch.setAttribute(
-      "label",
-      t("preview.outlines", "Outline elements"),
+      "States to try",
     );
     openButton.textContent = t("shell.openLifebar", "Open another lifebar…");
     openHeading.textContent = t(
@@ -413,6 +517,8 @@ export function renderWorkspaceShell(
     );
     localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
     retranslateSectionTabs(tabs, sections);
+    showStageStatus();
+    showStageNotes();
   }
 
   function showLifebarName(): void {
@@ -421,12 +527,75 @@ export function renderWorkspaceShell(
     lifebarName.title = name;
   }
 
-  translateStaticText();
+  /** Opens the lifebar in the library and starts the preview, unless a newer one was asked for. */
+  async function openPreview(source: LifebarSource): Promise<void> {
+    openingToken += 1;
+    const token = openingToken;
+    const readBytes = options.readFileBytes ?? readFileAsBytes;
+    const collected = await collectViewFiles(
+      source.files,
+      source.relativePath,
+      readBytes,
+    );
+    const opened = await openLifebarView(
+      source.relativePath,
+      collected.files,
+      options.bridgeOptions,
+    );
+    if (token !== openingToken) {
+      if (opened.ok) closeLifebarView(opened.view);
+      return;
+    }
+    if (!opened.ok) {
+      stageMessage = { kind: "error", text: opened.error };
+      viewReport = {
+        error: opened.error,
+        sheet: null,
+        problems: [],
+        unreadable: collected.unreadable,
+        unsupported: [],
+      };
+      showStageStatus();
+      refreshFiles();
+      return;
+    }
+    const defBytes = collected.files[source.relativePath];
+    const defText = new TextDecoder().decode(defBytes);
+    viewReport = {
+      error: null,
+      sheet: opened.info.sheet,
+      problems: opened.info.problems,
+      unreadable: collected.unreadable,
+      unsupported: findUnsupported(defText, collected.textOf),
+    };
+    currentViewHandle = opened.view;
+    stageMessage = null;
+    currentPreview = createLifebarPreview({
+      stage: stageHost,
+      view: opened.view,
+      sheet: collected.files[opened.info.sheet] ?? null,
+      controls,
+      features,
+      faceSize: standInSize(faceScale),
+      onOutline: (bounds) => panelHandle?.setDrawn(bounds),
+      onBlank: (blank) => {
+        stageMessage = blank ? { kind: "blank" } : null;
+        showStageStatus();
+      },
+      onProblem: (message) => {
+        stageMessage =
+          message === null ? null : { kind: "error", text: message };
+        showStageStatus();
+      },
+    });
+    showStageStatus();
+    showStageNotes();
+    refreshFiles();
+    applyOutline();
+    currentPreview.wake();
+  }
 
-  outlineSwitch.addEventListener("wuik-change", (event) => {
-    showOutlines = (event as CustomEvent<{ checked: boolean }>).detail.checked;
-    currentPanelHandle?.setOutlines(showOutlines);
-  });
+  translateStaticText();
 
   // "Open another lifebar…": the folder input is rendered fresh every time
   // the dialog opens, so a cancelled or failed previous attempt never leaks
@@ -461,25 +630,29 @@ export function renderWorkspaceShell(
   });
 
   return {
-    showLifebar() {
-      for (const key of Object.keys(simulatedValues)) {
-        delete simulatedValues[key];
-      }
+    showLifebar(source) {
+      closeCurrentView();
+      stageHost.replaceChildren();
+      stageNotes.replaceChildren();
+      controls = defaultMatchControls();
       const loaded = getLifebarDocument();
+      features = { guard: false, stun: false, redLife: false };
+      faceScale = 1;
       if (loaded !== null) {
-        // A freshly-loaded file starts every simulatable slot at its own
-        // default (life/power full, combo zero) so the controls and the
-        // preview overlay agree from the very first render.
-        for (const slot of detectSimulatableSlots(loaded.document)) {
-          simulatedValues[slot.key] = defaultSimulatedValue(slot.kind);
-        }
+        features = detectFeatures(loaded.document);
+        faceScale = detectFaceScale(loaded.document);
       }
       elementSelection.index = null;
+      selectedElement = null;
       spriteSheetState = { kind: "loading" };
+      viewReport = null;
+      stageMessage = { kind: "opening" };
+      showStageStatus();
       showLifebarName();
       refreshControls();
       refreshElementsPanel();
       refreshFiles();
+      void openPreview(source);
     },
     setSpriteSheet(state) {
       spriteSheetState = state;
@@ -487,4 +660,17 @@ export function renderWorkspaceShell(
       refreshFiles();
     },
   };
+}
+
+function unsupportedName(kind: Unsupported["kind"]): string {
+  switch (kind) {
+    case "tint":
+      return t("preview.unsupported.tint", "tints");
+    case "slant":
+      return t("preview.unsupported.slant", "slanted elements");
+    case "blend":
+      return t("preview.unsupported.blend", "blends");
+    case "truetype":
+      return t("preview.unsupported.truetype", "TrueType fonts");
+  }
 }

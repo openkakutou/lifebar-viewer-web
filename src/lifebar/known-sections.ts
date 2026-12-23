@@ -14,8 +14,9 @@
 //
 // A mode-variant prefix (`Simul`, `Turns`, `Tag`, and numbered forms
 // `Simul_3P`, `Simul_4P`, `Tag_3P`, `Tag_4P`) is recognized only ahead of
-// `Lifebar`, `Face` and `Name` — never `Powerbar`, `Time` or `WinIcon` —
-// because that is what every sampled real file does; see
+// `Lifebar`, `Face`, `Name`, `Guardbar` and `Stunbar` — never `Powerbar`,
+// `Time` or `WinIcon` — because that is what every sampled real file does
+// (GMS has `Simul Guardbar` and `Simul Stunbar`); see
 // .vibe/decisions/006-ikemen-go-mode-prefix-scoped-to-per-team-families-only.md.
 const MODE_VARIANT_PREFIX = "(?:(?:simul|turns|tag)(?:_[34]p)?\\s+)?";
 
@@ -32,6 +33,7 @@ const KNOWN_SECTION_PATTERNS: RegExp[] = [
   /^combo(\s*display|\s*counter)?$/,
   new RegExp(`^${MODE_VARIANT_PREFIX}lifebar$`),
   /^powerbar$/,
+  new RegExp(`^${MODE_VARIANT_PREFIX}(?:guard|stun)bar$`),
   new RegExp(`^${MODE_VARIANT_PREFIX}face$`),
   new RegExp(`^${MODE_VARIANT_PREFIX}name$`),
   /^time$/,

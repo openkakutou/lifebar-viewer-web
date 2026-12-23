@@ -14,7 +14,7 @@ describe("renderLaunchScreen", () => {
 
     expect(root.querySelector("h1")?.textContent).toBe("Lifebar Viewer");
     expect(root.querySelector(".launch-screen__intro")?.textContent).toBe(
-      "See a MUGEN or Ikemen GO lifebar the way a match shows it, try its life, power and combo values, and check what it is made of.",
+      "See a MUGEN or Ikemen GO lifebar the way a match shows it, try its states, and check what it is made of.",
     );
   });
 
@@ -35,8 +35,8 @@ describe("renderLaunchScreen", () => {
       (li) => li.textContent,
     );
     expect(lines).toEqual([
-      "Preview: see the lifebar as its sprites place it and move its life, power and combo values.",
-      "Elements: list every part the viewer recognized, with its position and sprite layers.",
+      "Preview: see the lifebar as a match draws it and try its states: life, power, timer, rounds, combo and calls.",
+      "Elements: list every part the viewer recognized and see where the preview draws it.",
       "Files: check the lifebar file, its sprite sheet and the sections that were skipped.",
     ]);
   });

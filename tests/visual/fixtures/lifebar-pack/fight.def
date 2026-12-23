@@ -1,43 +1,77 @@
 ; Purpose-authored fixture for the visual-regression suite
 ; (tests/visual/lifebar-preview.visual.spec.ts) -- not a real community pack.
-; Lives in a real folder (lifebar-pack/) alongside v1-basic.sff, a byte-for-
-; byte copy of the project's existing real sprite sheet fixture
-; (src/wasm/testdata/v1-basic.sff, one real decoded sprite: group 0, image
-; 0, 57x103px) -- copied in, rather than referenced, so Playwright's
-; directory-upload API (required by the real <input webkitdirectory> picker)
-; can upload the whole pack folder as one real folder selection. This
-; exercises the real parse -> layout -> WASM decode -> canvas draw pipeline
-; end to end. See
-; .vibe/decisions/010-visual-regression-fixture-uses-real-sprite-decode.md.
-;
-; Classic MUGEN section names are used directly (no p1./p2. shared-section
-; split) to keep the fixture's element count and simulatable slots simple
-; and predictable for the spec.
+; It is written in the format Ikemen GO reads (Lifebar, Powerbar, Face and
+; Time sections) and every sprite is group 0, image 0 of v1-basic.sff (a
+; byte-for-byte copy of src/wasm/testdata/v1-basic.sff, one real decoded
+; sprite of 57 x 103 pixels), squashed by `scale` into bars, so the suite
+; drives the real open, compose, sprite decode and canvas paint pipeline
+; without a vendored community pack. num1.fnt is the lifebar library's own v1
+; bitmap font fixture (lifebar/testdata/files/num1.fnt), for the timer.
+
+[Info]
+name = Visual fixture
+localcoord = 320,240
 
 [Files]
 sff = v1-basic.sff
+font1 = num1.fnt
 
-[P1 Life Bar]
-pos = 20,20
-0.spr = 0,0
-0.offset = 0,0
+[Lifebar]
+p1.pos = 12,10
+p1.bg0.spr = 0,0
+p1.bg0.scale = 1.7,0.18
+p1.bg0.offset = 43,18
+p1.mid.spr = 0,0
+p1.mid.scale = 1.6,0.06
+p1.mid.offset = 43,18
+p1.front.spr = 0,0
+p1.front.scale = 1.6,0.06
+p1.front.offset = 43,13
+p1.range.x = 0,91
+p2.pos = 308,10
+p2.bg0.spr = 0,0
+p2.bg0.scale = 1.7,0.18
+p2.bg0.facing = -1
+p2.bg0.offset = -43,18
+p2.mid.spr = 0,0
+p2.mid.scale = 1.6,0.06
+p2.mid.facing = -1
+p2.mid.offset = -43,18
+p2.front.spr = 0,0
+p2.front.scale = 1.6,0.06
+p2.front.facing = -1
+p2.front.offset = -43,13
+p2.range.x = 0,91
 
-[P2 Life Bar]
-pos = 460,20
-0.spr = 0,0
-0.offset = 0,0
+[Powerbar]
+p1.pos = 12,32
+p1.bg0.spr = 0,0
+p1.bg0.scale = 1.2,0.12
+p1.bg0.offset = 30,12
+p1.front.spr = 0,0
+p1.front.scale = 1.1,0.05
+p1.front.offset = 30,9
+p1.range.x = 0,62
+p2.pos = 308,32
+p2.bg0.spr = 0,0
+p2.bg0.scale = 1.2,0.12
+p2.bg0.facing = -1
+p2.bg0.offset = -30,12
+p2.front.spr = 0,0
+p2.front.scale = 1.1,0.05
+p2.front.facing = -1
+p2.front.offset = -30,9
+p2.range.x = 0,62
 
-[P1 Power Bar]
-pos = 20,140
-0.spr = 0,0
-0.offset = 0,0
+[Face]
+p1.pos = 12,44
+p1.face.spr = 9000,0
+p1.face.scale = 1,1
+p2.pos = 308,44
+p2.face.spr = 9000,0
+p2.face.facing = -1
+p2.face.scale = 1,1
 
-[P2 Power Bar]
-pos = 460,140
-0.spr = 0,0
-0.offset = 0,0
-
-; Deliberately no sprite layer -- exercises the "no sprite layers on this
-; element" placeholder state alongside the resolved-sprite elements above.
-[Combo]
-pos = 280,350
+[Time]
+pos = 160,22
+counter.font = 1,0,0

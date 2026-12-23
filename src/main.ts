@@ -3,12 +3,12 @@ import "@openkakutou/web-ui-kit";
 import "./style.css";
 import { setLifebarDocument } from "./document/lifebar-document-store.ts";
 import { setSffSpriteSheet } from "./document/sff-sprite-sheet-store.ts";
-import type { ElementsPanelOptions } from "./elements/elements-panel.ts";
 import { initAppI18n, onLocaleChange, t } from "./i18n/i18n.ts";
 import type { LifebarFolderInputViewOptions } from "./input/lifebar-folder-input-view.ts";
 import { renderLaunchScreen } from "./shell/launch-screen.ts";
 import {
   type WorkspaceHandle,
+  type WorkspaceShellOptions,
   renderWorkspaceShell,
 } from "./shell/workspace-shell.ts";
 import { appVersion } from "./version.ts";
@@ -48,11 +48,8 @@ export interface RenderAppOptions {
     LifebarFolderInputViewOptions,
     "fileOptions" | "spriteSheetOptions"
   >;
-  /** Forwarded to the elements panel; injectable for testing. */
-  elements?: Pick<
-    ElementsPanelOptions,
-    "resolveSpritePixels" | "bridgeOptions" | "getContext2d" | "drawSprite"
-  >;
+  /** Forwarded to the preview's opening of the lifebar; injectable for testing. */
+  preview?: Pick<WorkspaceShellOptions, "bridgeOptions" | "readFileBytes">;
 }
 
 // `renderApp` is only ever really invoked once per page (from `mount()`),
@@ -97,7 +94,13 @@ export function renderApp(
 
   const input: LifebarFolderInputViewOptions = {
     ...options.input,
-    onLoaded: ({ document: parsedDocument, fileName, warnings }) => {
+    onLoaded: ({
+      document: parsedDocument,
+      fileName,
+      warnings,
+      relativePath,
+      files,
+    }) => {
       setLifebarDocument({ fileName, document: parsedDocument, warnings });
       // The previous lifebar's sheet must not be drawn under the new one's
       // elements while the new sheet is still being read.
@@ -105,10 +108,10 @@ export function renderApp(
       if (workspace === undefined) {
         workspace = renderWorkspaceShell(root, version, {
           input,
-          elements: options.elements,
+          ...options.preview,
         });
       }
-      workspace.showLifebar();
+      workspace.showLifebar({ relativePath, files });
     },
     onSpriteSheetResolved: (result) => {
       if (result.status === "success") {

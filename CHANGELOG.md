@@ -7,20 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-23
+
 ### Added
 
 - A first screen that says what the viewer does, with one drop zone for the lifebar folder, instead of a bare file picker.
-- Once a lifebar is loaded, the viewer has three sections: Preview, Elements and Files. The Preview takes the whole window, can be zoomed and moved, and the values to try sit beside it. Elements shows, for the element you select, its line in the file, its position and each sprite layer. Files shows the lifebar file, its sprite sheet and the sections that were read or skipped, with their lines.
-- Life and power can now be tried on lifebars that use the plain `[Lifebar]` and `[Powerbar]` sections, as Ikemen GO's own lifebar does, not only on the old `P1 Life Bar` names.
-- A switch, "Outline elements", shows the outline of every element over the preview; it is off by default, and the selected element is always outlined.
-- The preview now says why it is empty: the sprite sheet is being read, there is none, or no element names its sprites in a way the viewer reads.
+- Once a lifebar is loaded, the viewer has three sections: Preview, Elements and Files. The Preview takes the whole window and the states to try sit beside it. Elements shows, for the element you select, its line in the file and each sprite it names. Files shows the lifebar file, its sprite sheet and the sections that were read or skipped, with their lines.
+- The preview shows the lifebar as a match draws it, large and sharp, for the real lifebars of Ikemen GO and MUGEN (sprites, bitmap fonts, animations, any `localcoord`): the library composes what a match shows and the page paints it. Before, not one sprite of those lifebars was drawn.
+- States to try beside the preview, each answering at once: life of each side (a "Hit" button takes 20% and the part that trails shows), power and its levels, the timer or no time limit, the round, the rounds won with their kind, the combo, the calls (Round, Fight, K.O., Double K.O., Time over, Win, Draw) played from their start, guard, stun and red life when the file has them, the team mode (one against one, simul 2 to 4, turns, tag) and the names. A lifebar opened for the first time already looks like the middle of a match.
+- Portraits are a stand-in drawn by the viewer, sized for the lifebar's own face scale, and the preview says so.
+- Selecting an element in the Elements section outlines it in the preview where it is really drawn, and gives where.
+- The Files section names what the file asks for that the viewer does not draw (tints, slanted elements, blends, TrueType fonts) with the line of each, and the files the lifebar names that could not be loaded. The preview carries one discreet line about it.
+- The `Guardbar` and `Stunbar` sections are listed as elements, as they are drawn.
+- The preview draws only when something changes or an animation runs, and not while its section is hidden; a call's sprites are decoded before it starts.
 
 ### Changed
 
 - Moved to web-ui-kit 0.24. The folder picker, the choice between several `.def` files, the buttons and the element list use the kit's own components, and the number field next to each slider is gone, since the slider already shows its value.
 - A folder that holds several `.def` files (fonts, menus, a character select screen) now loads its `fight.def` straight away instead of asking which file is the lifebar. The question is asked only when no single `fight.def` stands out.
 - The whole viewer now stays inside the window instead of scrolling the page.
-- Moving a value no longer decodes the sprites again.
+- The viewer reads the shared `lifebar` library at 0.12.0.
+- A lifebar written with the older per-player sections (`[P1 Life Bar]` and numbered `0.spr` entries) is composed by the library from `[Lifebar]`, `[Powerbar]` and the other sections of Ikemen GO's format only: the preview says that the library draws nothing of such a file.
+
+### Removed
+
+- The composition of the preview from each section's `pos` and numbered `N.spr` entries on a fixed 640 x 480 area, the diagnostic overlays of simulated values, the "Outline elements" switch and the zoom of the preview: the library's composition replaces them.
 
 ### Fixed
 
@@ -109,7 +120,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and styling, with a visible error message shown instead of a blank page if the design assets fail to load.
 
-[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.9.0...v0.10.0

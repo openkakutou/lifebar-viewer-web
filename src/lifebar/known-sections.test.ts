@@ -78,4 +78,14 @@ describe("isKnownSectionName", () => {
     expect(isKnownSectionName("P1 Win Icons")).toBe(true);
     expect(isKnownSectionName("Round Time")).toBe(true);
   });
+
+  it("recognizes the Guardbar and Stunbar families, which a lifebar draws, with the Simul prefix real files give them", () => {
+    expect(isKnownSectionName("Guardbar")).toBe(true);
+    expect(isKnownSectionName("Stunbar")).toBe(true);
+    expect(isKnownSectionName("Simul Guardbar")).toBe(true);
+    expect(isKnownSectionName("Simul Stunbar")).toBe(true);
+    expect(isKnownSectionName("Turns Guardbar")).toBe(true);
+    expect(isKnownSectionName("Tag Stunbar")).toBe(true);
+    expect(isKnownSectionName("Simul Powerbar")).toBe(false);
+  });
 });

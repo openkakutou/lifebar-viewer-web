@@ -16,7 +16,7 @@ English — all documentation, backlog items, code comments, and other generated
 
 ## Lifebar parsing and sprite decoding come from the shared library <!-- keep -->
 
-This app does not parse the lifebar `.def`-style format or decode `.sff` sprite sheets itself: it goes through the shared `lifebar` Go library (github.com/openkakutou/lifebar), consumed as a WebAssembly module loaded client-side (`src/wasm/lifebar-bridge.ts`: `OpenKakutouLifebar.document` for the lifebar file, `OpenKakutouLifebar.loadSpriteSheet` and `OpenKakutouLifebar.resolveSprites` for the sprite sheets it references), per the org roadmap's `.vibe/decisions/046` (this app's own `.vibe/decisions/012`). The library follows Ikemen GO's reading rules; this app keeps only the section families it recognizes (`known-sections.ts`) and warns about the others (decision `002`). No Go toolchain, no server, keeping this project a static site, the same pattern `character-viewer-web` uses for its `character` WASM dependency. `public/wasm/` stays gitignored: the artifacts are downloaded, never committed. Run `npm run wasm:download:lifebar -- <version>` (e.g. `npm run wasm:download:lifebar -- v0.11.0`) to fetch a `lifebar` release's assets into `public/wasm/lifebar/`.
+This app does not parse the lifebar `.def`-style format or decode `.sff` sprite sheets itself: it goes through the shared `lifebar` Go library (github.com/openkakutou/lifebar), consumed as a WebAssembly module loaded client-side (`src/wasm/lifebar-bridge.ts`: `OpenKakutouLifebar.document` for the lifebar file, `OpenKakutouLifebar.loadSpriteSheet` and `OpenKakutouLifebar.resolveSprites` for the sprite sheets it references, and `openView`, `composeView`, `viewGlyph` and `closeView` for the draw list the preview paints, lifebar decision `006`), per the org roadmap's `.vibe/decisions/046` (this app's own `.vibe/decisions/012`). The library follows Ikemen GO's reading rules; this app keeps only the section families it recognizes (`known-sections.ts`) and warns about the others (decision `002`). No Go toolchain, no server, keeping this project a static site, the same pattern `character-viewer-web` uses for its `character` WASM dependency. `public/wasm/` stays gitignored: the artifacts are downloaded, never committed. Run `npm run wasm:download:lifebar -- <version>` (e.g. `npm run wasm:download:lifebar -- v0.12.1`) to fetch a `lifebar` release's assets into `public/wasm/lifebar/`.
 
 **The current pin lives in exactly one place: the `wasm:download:lifebar` step argument in `.github/workflows/deploy-pages.yml`** (repeated in both jobs). CI must run that download step before `Test`/`Build` — the WASM bridge test suite loads `public/wasm/lifebar/wasm_exec.js` directly and fails outright on a missing file rather than skipping. That is also the source of truth a `lifebar` release should update — see `roadmap`'s `.vibe/decisions/016-wasm-version-pinning-push-based-propagation.md` for the org-wide policy: exact pins, bumped by hand, no scheduled job. When bumping, also update the illustrative version number in this section and in `README.md`'s install instructions so they don't drift into stale examples.
 
@@ -35,6 +35,8 @@ lifebar-viewer-web/
 │   ├── main.ts             # app entry point
 │   ├── version.ts           # app version constant
 │   ├── lifebar/              # the lifebar .def-style format: data model + reader over the lifebar library (items 002, 016)
+│   ├── preview/              # the lifebar as a match draws it: state from the controls, draw list painter, canvas, controls (item 017)
+│   ├── elements/             # the Elements section: what the file is made of, where the preview draws it
 │   ├── input/                # folder-based lifebar input + sprite sheet resolution (items 002, 003)
 │   ├── wasm/                  # bridge to the lifebar WASM module (items 003, 016)
 │   └── document/              # in-memory stores: the loaded lifebar document, the resolved sprite sheet
@@ -45,10 +47,7 @@ lifebar-viewer-web/
 └── biome.json         # lint/format config
 ```
 
-Planned, as features land (not yet present):
-- `src/elements/` — elements panel (life bar, power bar, combo counter, round display, etc.) and the live preview renderer
-- `src/simulation/` — live value simulation controls (sliders) for life/power/combo values
-- `public/wasm/lifebar/` — the downloaded `lifebar` `.wasm` + `wasm_exec.js` (gitignored, see above)
+The preview (backlog item 017): the library composes the lifebar into a draw list for a state of plain values; `src/preview/` turns the controls into that state (`match-state.ts`), paints the list on a canvas (`list-painter.ts`, `lifebar-preview.ts`) only while something changes or animates (`frame-loop.ts`), and holds the controls (`state-controls.ts`); `src/elements/` lists what the file is made of; `public/wasm/lifebar/` holds the downloaded `lifebar` `.wasm` + `wasm_exec.js` (gitignored, see above).
 
 <!-- The import below loads the compact codebase map into every session. It is maintained by /vibe:sync; details (modules/, models.md, glossary.md) stay on-demand. -->
 @.vibe/index.md

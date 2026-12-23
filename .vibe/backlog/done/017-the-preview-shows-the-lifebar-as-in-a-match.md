@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # The preview shows the lifebar as a match does
@@ -10,7 +10,10 @@ The states to try: life (with the trailing part), power and its levels, names, p
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The five lifebars above look as in the game for the same values, on captures
-- [ ] Each state above can be tried and shows at once; an animated element plays
-- [ ] An element of the list is outlined where it is drawn
-- [ ] What a file asks for and the viewer cannot draw is named
+- [x] The five lifebars above look as in the game for the same values, on captures
+- [x] Each state above can be tried and shows at once; an animated element plays
+- [x] An element of the list is outlined where it is drawn
+- [x] What a file asks for and the viewer cannot draw is named
+
+## Result (2026-12-23)
+Decision 002 of .ux. The 14 lifebars of the collection and Ikemen GO's own draw, their states can be tried. Compared by eye with the real program on MFJ2, SFZ3 and GMS (whose `doubleres` was found missing in the library on the way, v0.12.1). An MFJ2 or SFZ3 picture has the same layout, bars, timer and names; the tints, slants and blends are lifebar#013. A file written with `[P1 Life Bar]` and numbered `0.spr` keys, a form this repo's old fixture used and no real lifebar found here does, is not drawn and the preview says so.

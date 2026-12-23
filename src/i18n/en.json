@@ -9,36 +9,18 @@
   "elements": {
     "heading": "In this lifebar ({{count}})",
     "empty": "This lifebar has no recognized elements.",
-    "unnamed": "(unnamed element)",
-    "noSpriteLayers": "No sprite layers on this element.",
-    "waitingForSheet": "Load a sprite sheet to preview this element's sprites.",
-    "unresolvedSprite": "Sprite reference not found in the loaded sheet: {{refs}}",
-    "waitingMessage": "No sprite sheet loaded: the preview shows only where each element sits.",
-    "malformedMixedPrefixing": "Mixes p1./p2. prefixed and unprefixed entries; per-player layout can't be determined.",
-    "malformedOneSidedPrefixing": "Only one player's p1./p2. entries are present; per-player layout can't be determined.",
-    "viewportLabel": "Lifebar preview, zoom and pan",
-    "statusMalformed": "malformed",
-    "statusNotFound": "sprite not found",
-    "loadingMessage": "Reading the sprite sheet…",
     "detail": {
       "select": "Select an element to see what it is made of.",
       "line": "line {{line}}",
-      "position": "pos {{x}}, {{y}}",
-      "layerMalformed": "Layer {{index}}: sprite reference is not a group, image pair, at offset {{x}}, {{y}}",
-      "layerNoSheet": "Layer {{index}}: sprite {{ref}} (no sprite sheet loaded), at offset {{x}}, {{y}}",
-      "layerNotFound": "Layer {{index}}: sprite {{ref}} not found in the sprite sheet, at offset {{x}}, {{y}}",
-      "layerFound": "Layer {{index}}: sprite {{ref}} ({{width}} × {{height}}) at offset {{x}}, {{y}}"
+      "spriteNoSheet": "{{key}}: sprite {{ref}} (no sprite sheet loaded)",
+      "spriteMissing": "{{key}}: sprite {{ref}} is not in the sprite sheet",
+      "spriteFound": "{{key}}: sprite {{ref}} ({{width}} × {{height}})",
+      "otherMode": "Drawn only in the {{mode}} mode: choose it in the team options to see it.",
+      "noSprite": "This element names no sprite of its own (text or animation), so it has no outline.",
+      "notDrawn": "Not drawn in this state.",
+      "drawnAt": "Drawn at {{x}}, {{y}}, {{w}} × {{h}} (in the 320 × 240 view)."
     },
-    "noLayersNotice": "Nothing can be drawn: this lifebar's elements name their sprites in a way the viewer does not read yet (for example bg0.spr, mid.spr, front.spr), so only positions and values show."
-  },
-  "simulation": {
-    "playerHeading": "P{{player}}",
-    "lifeLabel": "P{{player}} — Life",
-    "powerLabel": "P{{player}} — Power",
-    "comboLabel": "Combo",
-    "empty": "This lifebar has no life, power or combo section to try.",
-    "lifeHeading": "Life",
-    "powerHeading": "Power"
+    "listLabel": "Elements of the lifebar"
   },
   "input": {
     "folderLabel": "Select a lifebar folder (containing its .def-style file, e.g. fight.def)",
@@ -74,7 +56,7 @@
       "files": "Files"
     },
     "help": {
-      "preview": "The lifebar as its sprites place it. Move a value and the preview follows at once.",
+      "preview": "The lifebar as a match draws it. Change a state and the preview follows at once.",
       "elements": "Every part of the lifebar the viewer recognized. Select one to see what it is made of and where it sits in the preview.",
       "files": "The lifebar file, its sprite sheet and the sections the viewer read or skipped."
     },
@@ -84,14 +66,24 @@
     }
   },
   "preview": {
-    "valuesHeading": "Values to try",
-    "outlines": "Outline elements"
+    "valuesHeading": "States to try",
+    "opening": "Opening the lifebar…",
+    "blank": "The library draws nothing of this lifebar: it composes the sections of Ikemen GO's format ([Lifebar], [Powerbar], [Face], …), and this file has none it can compose.",
+    "error": "The lifebar could not be drawn: {{message}}",
+    "standIn": "Portraits are a stand-in drawn by the viewer, not a character's own.",
+    "unsupportedLine": "This lifebar also asks for {{what}}, which the viewer does not draw (see Files).",
+    "unsupported": {
+      "tint": "tints",
+      "slant": "slanted elements",
+      "blend": "blends",
+      "truetype": "TrueType fonts"
+    }
   },
   "launchScreen": {
-    "intro": "See a MUGEN or Ikemen GO lifebar the way a match shows it, try its life, power and combo values, and check what it is made of.",
+    "intro": "See a MUGEN or Ikemen GO lifebar the way a match shows it, try its states, and check what it is made of.",
     "features": {
-      "preview": "see the lifebar as its sprites place it and move its life, power and combo values.",
-      "elements": "list every part the viewer recognized, with its position and sprite layers.",
+      "preview": "see the lifebar as a match draws it and try its states: life, power, timer, rounds, combo and calls.",
+      "elements": "list every part the viewer recognized and see where the preview draws it.",
       "files": "check the lifebar file, its sprite sheet and the sections that were skipped."
     }
   },
@@ -102,6 +94,74 @@
     "spriteLoading": "Reading the sprite sheet…",
     "recognizedHeading": "Recognized sections ({{count}})",
     "skippedHeading": "Skipped sections ({{count}})",
-    "skippedHint": "The viewer does not draw these sections, so they are left out of the preview."
+    "skippedHint": "The viewer does not draw these sections, so they are left out of the preview.",
+    "unsupported": {
+      "tint": "Tints (palette effects)",
+      "slant": "Slanted or turned elements",
+      "blend": "Blends (transparency, additive)",
+      "truetype": "TrueType fonts",
+      "place": "[{{section}}] line {{line}}",
+      "more": "and {{count}} more"
+    },
+    "previewHeading": "Preview",
+    "viewError": "The library could not open this lifebar",
+    "viewSheet": "Sheet drawn",
+    "unreadable": "{{path}}: could not be read",
+    "viewProblems": "Files the lifebar names that the preview could not load:",
+    "unsupportedHeading": "Asked for, not drawn by the viewer",
+    "unsupportedHint": "The lifebar asks for these; the preview draws the lifebar without them."
+  },
+  "controls": {
+    "player": "Player {{n}}",
+    "call": {
+      "round": "Round",
+      "fight": "Fight",
+      "ko": "K.O.",
+      "dko": "Double K.O.",
+      "timeover": "Time over",
+      "win": "Win",
+      "draw": "Draw"
+    },
+    "winKind": {
+      "normal": "Normal",
+      "special": "Special",
+      "hyper": "Hyper",
+      "cheese": "Cheese",
+      "time": "Time over",
+      "throw": "Throw",
+      "suicide": "Suicide"
+    },
+    "mode": {
+      "single": "One against one",
+      "simul": "Simul",
+      "turns": "Turns",
+      "tag": "Tag"
+    },
+    "life": "Life",
+    "hit": "Hit",
+    "power": "Power",
+    "level": "Level",
+    "guard": "Guard",
+    "stun": "Stun",
+    "redLife": "Red life",
+    "timer": "Timer and round",
+    "noTimeLimit": "No time limit",
+    "round": "Round",
+    "wins": "Rounds won",
+    "combo": "Combo hits",
+    "calls": "Calls",
+    "callClear": "Clear",
+    "winner": "Winner of the Win call",
+    "team": "Team and names",
+    "modeLabel": "Team mode",
+    "size": "Fighters per side",
+    "name": "{{player}}, fighter {{n}}",
+    "sideShort": "P{{n}}",
+    "levelOf": "Power level {{n}}, {{player}}",
+    "winsOf": "Rounds won, {{player}}",
+    "winKindOf": "How the rounds were won, {{player}}",
+    "perfectOf": "Perfect, {{player}}",
+    "timeShort": "Time",
+    "seconds": "Seconds left"
   }
 }

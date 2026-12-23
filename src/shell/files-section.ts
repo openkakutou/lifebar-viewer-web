@@ -7,17 +7,140 @@ import { t } from "../i18n/i18n.ts";
 import { describeSpriteSheetResult } from "../input/lifebar-folder-input-view.ts";
 import type { SpriteSheetFolderResult } from "../input/sprite-sheet-folder-input.ts";
 import type { LifebarDocument } from "../lifebar/document.ts";
+import type { Unsupported, UnsupportedKind } from "../preview/unsupported.ts";
+import type { ViewFileProblem } from "../wasm/lifebar-bridge.ts";
 
 /** Where the sprite sheet stands: still being read, or settled one way or another. */
 export type SpriteSheetState =
   | { kind: "loading" }
   | { kind: "settled"; result: SpriteSheetFolderResult };
 
+/** What opening the lifebar for the preview came to. */
+export interface ViewReport {
+  /** Why the library could not open the lifebar, `null` when it did. */
+  error: string | null;
+  /** The sheet the preview draws from. */
+  sheet: string | null;
+  problems: ViewFileProblem[];
+  /** Files of the folder that could not be read. */
+  unreadable: string[];
+  unsupported: Unsupported[];
+}
+
 export interface FilesSectionInfo {
   fileName: string;
   document: LifebarDocument;
   warnings: string[];
   spriteSheet: SpriteSheetState;
+  /** `null` until the library has answered. */
+  view: ViewReport | null;
+}
+
+/** How many places of a kind the list names before "and N more". */
+const PLACES_SHOWN = 5;
+
+function kindLabel(kind: UnsupportedKind): string {
+  switch (kind) {
+    case "tint":
+      return t("files.unsupported.tint", "Tints (palette effects)");
+    case "slant":
+      return t("files.unsupported.slant", "Slanted or turned elements");
+    case "blend":
+      return t("files.unsupported.blend", "Blends (transparency, additive)");
+    case "truetype":
+      return t("files.unsupported.truetype", "TrueType fonts");
+  }
+}
+
+/** Sounds are not played by the viewer: a sound file the lifebar names but the folder lacks is not worth a line. */
+function isSoundProblem(problem: ViewFileProblem): boolean {
+  return problem.name.toLowerCase().endsWith(".snd");
+}
+
+function unsupportedRow(item: Unsupported): HTMLElement {
+  const row = document.createElement("li");
+  const title = document.createElement("strong");
+  title.textContent = `${kindLabel(item.kind)} (${item.count})`;
+  const places = item.where
+    .slice(0, PLACES_SHOWN)
+    .map((place) =>
+      t("files.unsupported.place", "[{{section}}] line {{line}}", {
+        section: place.section,
+        line: String(place.line),
+      }),
+    )
+    .join(", ");
+  const more = item.where.length - PLACES_SHOWN;
+  const text = document.createElement("span");
+  if (more > 0) {
+    text.textContent = ` ${places} ${t("files.unsupported.more", "and {{count}} more", { count: String(more) })}`;
+  } else {
+    text.textContent = ` ${places}`;
+  }
+  row.append(title, text);
+  return row;
+}
+
+function viewPanels(view: ViewReport): HTMLElement[] {
+  const preview = panel(t("files.previewHeading", "Preview"));
+  preview.panel.classList.add("files-section__view");
+  if (view.error !== null) {
+    preview.body.appendChild(
+      factRow(
+        t("files.viewError", "The library could not open this lifebar"),
+        view.error,
+      ),
+    );
+    return [preview.panel];
+  }
+  if (view.sheet !== null) {
+    preview.body.appendChild(
+      factRow(t("files.viewSheet", "Sheet drawn"), tag(view.sheet)),
+    );
+  }
+  const problems = view.problems.filter((p) => !isSoundProblem(p));
+  const missing = [
+    ...problems.map((p) => `${p.name}: ${p.error}`),
+    ...view.unreadable.map((path) =>
+      t("files.unreadable", "{{path}}: could not be read", { path }),
+    ),
+  ];
+  if (missing.length > 0) {
+    const hint = document.createElement("p");
+    hint.className = "files-section__hint";
+    hint.textContent = t(
+      "files.viewProblems",
+      "Files the lifebar names that the preview could not load:",
+    );
+    const list = document.createElement("ul");
+    list.className = "files-section__skipped";
+    for (const line of missing) {
+      const item = document.createElement("li");
+      item.textContent = line;
+      list.appendChild(item);
+    }
+    preview.body.append(hint, list);
+  }
+  const panels = [preview.panel];
+
+  if (view.unsupported.length > 0) {
+    const unsupported = panel(
+      t("files.unsupportedHeading", "Asked for, not drawn by the viewer"),
+    );
+    unsupported.panel.classList.add("files-section__unsupported");
+    const hint = document.createElement("p");
+    hint.className = "files-section__hint";
+    hint.textContent = t(
+      "files.unsupportedHint",
+      "The lifebar asks for these; the preview draws the lifebar without them.",
+    );
+    const list = document.createElement("ul");
+    list.className = "files-section__skipped";
+    for (const item of view.unsupported) list.appendChild(unsupportedRow(item));
+    unsupported.body.append(hint, list);
+    panels.push(unsupported.panel);
+  }
+  return panels;
 }
 
 // What `readLifebar` writes for a skipped section; anything else is shown as is.
@@ -107,7 +230,9 @@ export function renderFilesSection(
   }
   recognized.body.appendChild(names);
 
-  root.append(files.panel, recognized.panel);
+  root.append(files.panel);
+  if (info.view !== null) root.append(...viewPanels(info.view));
+  root.append(recognized.panel);
 
   if (info.warnings.length === 0) return;
   const skipped = panel(
