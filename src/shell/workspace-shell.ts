@@ -664,12 +664,8 @@ export function renderWorkspaceShell(
 
 function unsupportedName(kind: Unsupported["kind"]): string {
   switch (kind) {
-    case "tint":
-      return t("preview.unsupported.tint", "tints");
-    case "slant":
-      return t("preview.unsupported.slant", "slanted elements");
-    case "blend":
-      return t("preview.unsupported.blend", "blends");
+    case "rotation":
+      return t("preview.unsupported.rotation", "rotated elements");
     case "truetype":
       return t("preview.unsupported.truetype", "TrueType fonts");
   }

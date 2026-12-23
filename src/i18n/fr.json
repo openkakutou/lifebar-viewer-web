@@ -73,10 +73,8 @@
     "standIn": "Les portraits sont une doublure dessinée par le visualiseur, pas ceux d'un personnage.",
     "unsupportedLine": "Cette barre de vie demande aussi {{what}}, que le visualiseur ne dessine pas (voir Fichiers).",
     "unsupported": {
-      "tint": "des teintes",
-      "slant": "des éléments inclinés",
-      "blend": "des fusions",
-      "truetype": "des polices TrueType"
+      "truetype": "des polices TrueType",
+      "rotation": "des éléments tournés"
     }
   },
   "launchScreen": {
@@ -96,12 +94,10 @@
     "skippedHeading": "Sections ignorées ({{count}})",
     "skippedHint": "Le visualiseur ne dessine pas ces sections : elles sont absentes de l'aperçu.",
     "unsupported": {
-      "tint": "Teintes (effets de palette)",
-      "slant": "Éléments inclinés ou tournés",
-      "blend": "Fusions (transparence, additif)",
       "truetype": "Polices TrueType",
       "place": "[{{section}}] ligne {{line}}",
-      "more": "et {{count}} de plus"
+      "more": "et {{count}} de plus",
+      "rotation": "Éléments tournés ou projetés"
     },
     "previewHeading": "Aperçu",
     "viewError": "La bibliothèque n'a pas pu ouvrir cette barre de vie",

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-23
+
 ## [0.13.0] - 2026-12-23
 
 ### Added
@@ -17,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - States to try beside the preview, each answering at once: life of each side (a "Hit" button takes 20% and the part that trails shows), power and its levels, the timer or no time limit, the round, the rounds won with their kind, the combo, the calls (Round, Fight, K.O., Double K.O., Time over, Win, Draw) played from their start, guard, stun and red life when the file has them, the team mode (one against one, simul 2 to 4, turns, tag) and the names. A lifebar opened for the first time already looks like the middle of a match.
 - Portraits are a stand-in drawn by the viewer, sized for the lifebar's own face scale, and the preview says so.
 - Selecting an element in the Elements section outlines it in the preview where it is really drawn, and gives where.
-- The Files section names what the file asks for that the viewer does not draw (tints, slanted elements, blends, TrueType fonts) with the line of each, and the files the lifebar names that could not be loaded. The preview carries one discreet line about it.
+- The Files section names what the file asks for that the viewer does not draw (rotated or projected elements, TrueType fonts) with the line of each, and the files the lifebar names that could not be loaded. The preview carries one discreet line about it.
+- The preview paints the tints (hue, invert, grey, add, multiply), slants and blends the lifebar library composes from 0.13.0: GMS's shifted bars, the black empty bars of MFJ2, the slanted bars and the silver timer of Ikemen GO's own lifebar. The subtractive blend, which a canvas has no operation for, is done by inverting the box, adding the sprite and inverting again, checked in a real browser on known colours.
 - The `Guardbar` and `Stunbar` sections are listed as elements, as they are drawn.
 - The preview draws only when something changes or an animation runs, and not while its section is hidden; a call's sprites are decoded before it starts.
 
@@ -26,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Moved to web-ui-kit 0.24. The folder picker, the choice between several `.def` files, the buttons and the element list use the kit's own components, and the number field next to each slider is gone, since the slider already shows its value.
 - A folder that holds several `.def` files (fonts, menus, a character select screen) now loads its `fight.def` straight away instead of asking which file is the lifebar. The question is asked only when no single `fight.def` stands out.
 - The whole viewer now stays inside the window instead of scrolling the page.
-- The viewer reads the shared `lifebar` library at 0.12.0.
+- The viewer reads the shared `lifebar` library at 0.13.0.
 - A lifebar written with the older per-player sections (`[P1 Life Bar]` and numbered `0.spr` entries) is composed by the library from `[Lifebar]`, `[Powerbar]` and the other sections of Ikemen GO's format only: the preview says that the library draws nothing of such a file.
 
 ### Removed
@@ -35,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The first seconds of a lifebar with a looping animation (VHD) no longer stop at each new frame of it: what the lifebar shows by itself over five seconds is decoded in one go when it opens, since decoding a sprite sends the whole sheet to the library.
+- The preview paints the dark ground on the canvas itself, so what a lifebar blends with is opaque, and the stun bar starts full, so a lifebar does not open showing "STUN!".
 - A lifebar whose `[Files]` section gives its sprite sheet in a sub-folder (`sff = sff/fight.sff`, as MFJ2 does) now finds its sprite sheet.
 - The semi-transparent edges of a lifebar's PNG sprites are no longer darkened: sprites are decoded as Ikemen GO does. Lifebars also load with one module less to download.
 
@@ -120,7 +125,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and styling, with a visible error message shown instead of a blank page if the design assets fail to load.
 
-[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.10.0...v0.11.0

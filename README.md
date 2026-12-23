@@ -10,7 +10,7 @@ This project is in early-stage development. Available now:
 - The sprite sheet a loaded lifebar references is decoded automatically from the same folder, no extra step needed. A missing sprite sheet build or a corrupt sprite sheet shows a clear message without blocking the lifebar itself from loading.
 - See the lifebar as a match draws it, large, on a canvas: the shared `lifebar` library composes what a match shows (bars with the part of life that trails after a hit, power and its levels, names, portraits, timer, rounds won, combo, guard, stun and red life when the file has them, and the round, fight, K.O., win and draw calls) and the page paints it. Real Ikemen GO lifebars (sprites, bitmap fonts, animations, a `localcoord` of any size) are drawn, not only their positions.
 - Try its states beside the preview, each with an immediate answer: life of each side (a "Hit" button takes 20% and the trailing part shows), power and its levels, timer (or no time limit), round, rounds won with their kind, combo, the calls played from their start, guard, stun and red life, the team mode (one against one, simul 2 to 4, turns, tag) and the names. A lifebar opened for the first time already looks like the middle of a match. Portraits are a stand-in drawn by the viewer, said to be one.
-- List what the lifebar is made of in the Elements section: selecting an element outlines it in the preview where it is really drawn and gives its line, its sprites and their size. What a file asks for that the viewer does not draw (tints, slanted elements, blends, TrueType fonts) is named in the Files section, with where, and by one discreet line in the preview.
+- List what the lifebar is made of in the Elements section: selecting an element outlines it in the preview where it is really drawn and gives its line, its sprites and their size. What a file asks for that the viewer does not draw (rotated elements, TrueType fonts) is named in the Files section, with where, and by one discreet line in the preview.
 - Available in English and French. A language switcher in the toolbar changes it instantly, with no page reload, and your choice is remembered the next time you open the app.
 <!-- vibe:end:features -->
 
@@ -36,7 +36,7 @@ npm update
 Download a specific version of the shared `lifebar` library's WebAssembly build (needed to read a lifebar file and decode its sprite sheets):
 
 ```sh
-npm run wasm:download:lifebar -- v0.12.1
+npm run wasm:download:lifebar -- v0.13.0
 ```
 <!-- vibe:end:install -->
 

@@ -19,7 +19,8 @@ status: accepted
 - The states are grouped by what they show (life, power, timer, rounds, combo, calls, team), each acting at once, with a lifebar's first look being the middle of a match. A call is played from its first tick; what it will show is decoded before it starts, because decoding a sprite sends the whole sheet to the library.
 - Portraits are a stand-in drawn by the viewer (a head and shoulders, one colour per slot), sized so that the lifebar's own face scale shows it at about 28 view pixels; the preview says so.
 - The selected element is outlined where the list draws the sprites it names. An element that names no sprite (text, animation) has no outline, and says so.
-- What a file asks for and the viewer cannot draw (tints, slanted elements, blends, TrueType fonts) is named in the Files section with its lines; the preview carries one discreet line.
+- Tints, slants and blends are painted from library 0.13.0 (a tint as a bounded cache of recoloured copies, an add with `lighter` and a darkening pass, a subtract by inverting, adding and inverting). What a file asks for and the viewer cannot draw (rotated or projected elements, TrueType fonts) is named in the Files section with its lines; the preview carries one discreet line.
+- What a lifebar shows by itself over five seconds is decoded when it opens, a call's frames before it starts: each decode sends the whole sheet to the library.
 
 **Rejected.**
 - A switch that outlines every element at once, and the zoom of the preview: the canvas is already as large as the stage and the outline of one element answers the question.

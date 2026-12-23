@@ -41,12 +41,8 @@ const PLACES_SHOWN = 5;
 
 function kindLabel(kind: UnsupportedKind): string {
   switch (kind) {
-    case "tint":
-      return t("files.unsupported.tint", "Tints (palette effects)");
-    case "slant":
-      return t("files.unsupported.slant", "Slanted or turned elements");
-    case "blend":
-      return t("files.unsupported.blend", "Blends (transparency, additive)");
+    case "rotation":
+      return t("files.unsupported.rotation", "Rotated or projected elements");
     case "truetype":
       return t("files.unsupported.truetype", "TrueType fonts");
   }

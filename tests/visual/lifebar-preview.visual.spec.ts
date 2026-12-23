@@ -182,3 +182,88 @@ test.describe("lifebar viewer screens", () => {
     );
   });
 });
+
+test.describe("the blends of a canvas", () => {
+  // A 2D canvas has no subtractive operation: the painter inverts the box,
+  // adds the sprite and inverts again. Run in a real browser on known colours.
+  test("the subtractive blend equals the arithmetic on a known backdrop", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const painted = await page.evaluate(async () => {
+      const { createListPainter } = await import(
+        "/src/preview/list-painter.ts"
+      );
+      const run = (ops: number[][]) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 8;
+        canvas.height = 8;
+        const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+        ctx.fillStyle = "rgb(200,100,50)";
+        ctx.fillRect(0, 0, 8, 8);
+        const painter = createListPainter({
+          resolveSprites: (requests) =>
+            requests.map(() => {
+              const pixels = new Uint8Array(4 * 4 * 4);
+              for (let i = 0; i < pixels.length; i += 4) {
+                pixels.set([100, 100, 100, 255], i);
+              }
+              return { ok: true as const, pixels, width: 4, height: 4 };
+            }),
+          glyph: () => ({ ok: false as const, error: "none" }),
+          face: () => null,
+          bake: (pixels, width, height) => {
+            const image = document.createElement("canvas");
+            image.width = width;
+            image.height = height;
+            const c = image.getContext("2d") as CanvasRenderingContext2D;
+            c.putImageData(
+              new ImageData(new Uint8ClampedArray(pixels), width, height),
+              0,
+              0,
+            );
+            return image;
+          },
+          // The darkening pass draws a black copy of the sprite (a tint that multiplies by 0).
+          tint: (source, width, height) => {
+            const copy = document.createElement("canvas");
+            copy.width = width;
+            copy.height = height;
+            const c = copy.getContext("2d") as CanvasRenderingContext2D;
+            c.drawImage(source, 0, 0);
+            c.globalCompositeOperation = "source-atop";
+            c.fillStyle = "#000";
+            c.fillRect(0, 0, width, height);
+            return copy;
+          },
+          onAssetError: () => {},
+        });
+        painter.paint(ctx, { ops, texts: [] }, 1);
+        const inside = Array.from(ctx.getImageData(1, 1, 1, 1).data);
+        const outside = Array.from(ctx.getImageData(6, 6, 1, 1).data);
+        return { inside, outside };
+      };
+      const sprite = [0, 1, 0, 0, 0, 4, 4, 0];
+      return {
+        full: run([[8, 2, 255, 255], sprite, [9]]),
+        half: run([[8, 2, 128, 255], sprite, [9]]),
+        darkened: run([[8, 2, 255, 128], sprite, [9]]),
+        clipped: run([[4, 0, 0, 8, 8], [8, 2, 255, 255], sprite, [9], [5]]),
+      };
+    });
+    const near = (got: number[], want: number[]) => {
+      got.forEach((v, i) =>
+        expect(Math.abs(v - want[i])).toBeLessThanOrEqual(2),
+      );
+    };
+    // 200,100,50 less 100 each, cut at 0
+    near(painted.full.inside, [100, 0, 0, 255]);
+    // less 100 * 128/255 = 50
+    near(painted.half.inside, [150, 50, 0, 255]);
+    // darkened to 128/255 of itself (the destination share), then 100 taken off
+    near(painted.darkened.inside, [0, 0, 0, 255]);
+    // outside the sprite the backdrop is untouched by the two inversions
+    near(painted.full.outside, [200, 100, 50, 255]);
+    near(painted.clipped.inside, [100, 0, 0, 255]);
+  });
+});

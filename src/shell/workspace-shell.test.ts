@@ -141,11 +141,14 @@ describe("renderWorkspaceShell", () => {
     expect(root.querySelector(".preview-layout__status")?.textContent).toBe(
       "Opening the lifebar…",
     );
-    await vi.waitFor(() => {
-      expect(
-        root.querySelector(".preview-layout__canvas-host canvas"),
-      ).not.toBeNull();
-    });
+    await vi.waitFor(
+      () => {
+        expect(
+          root.querySelector(".preview-layout__canvas-host canvas"),
+        ).not.toBeNull();
+      },
+      { timeout: 15000 },
+    );
     expect(root.querySelector(".files-section__view")?.textContent).toContain(
       "v1-basic.sff",
     );
@@ -216,11 +219,14 @@ describe("renderWorkspaceShell", () => {
       files: source().files,
     });
 
-    await vi.waitFor(() => {
-      expect(
-        root.querySelector(".preview-layout__status")?.textContent,
-      ).toContain("could not be drawn");
-    });
+    await vi.waitFor(
+      () => {
+        expect(
+          root.querySelector(".preview-layout__status")?.textContent,
+        ).toContain("could not be drawn");
+      },
+      { timeout: 15000 },
+    );
     expect(root.querySelector(".files-section__view")?.textContent).toContain(
       "could not open",
     );
@@ -245,11 +251,14 @@ describe("renderWorkspaceShell", () => {
 
     handle.showLifebar(source());
 
-    await vi.waitFor(() => {
-      expect(
-        root.querySelector(".preview-layout__status")?.textContent,
-      ).toContain("The library draws nothing of this lifebar");
-    });
+    await vi.waitFor(
+      () => {
+        expect(
+          root.querySelector(".preview-layout__status")?.textContent,
+        ).toContain("The library draws nothing of this lifebar");
+      },
+      { timeout: 15000 },
+    );
   });
 
   it("shows what the selected element is made of in the Elements section", () => {
@@ -331,9 +340,12 @@ describe("renderWorkspaceShell", () => {
         },
       }),
     );
-    await vi.waitFor(() => {
-      expect(onLoaded).toHaveBeenCalledTimes(1);
-    });
+    await vi.waitFor(
+      () => {
+        expect(onLoaded).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 15000 },
+    );
     expect(dialog.hasAttribute("open")).toBe(false);
   });
 

@@ -47,6 +47,7 @@ function makeDeps(overrides: Partial<ListPainterDeps> = {}): ListPainterDeps {
     glyph: vi.fn(() => pixels(1, 1)),
     face: vi.fn(() => ({}) as unknown as CanvasImageSource),
     bake: vi.fn(() => ({}) as unknown as CanvasImageSource),
+    tint: vi.fn(() => ({}) as unknown as CanvasImageSource),
     onAssetError: vi.fn(),
     ...overrides,
   };

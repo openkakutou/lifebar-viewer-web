@@ -73,10 +73,8 @@
     "standIn": "Portraits are a stand-in drawn by the viewer, not a character's own.",
     "unsupportedLine": "This lifebar also asks for {{what}}, which the viewer does not draw (see Files).",
     "unsupported": {
-      "tint": "tints",
-      "slant": "slanted elements",
-      "blend": "blends",
-      "truetype": "TrueType fonts"
+      "truetype": "TrueType fonts",
+      "rotation": "rotated elements"
     }
   },
   "launchScreen": {
@@ -96,12 +94,10 @@
     "skippedHeading": "Skipped sections ({{count}})",
     "skippedHint": "The viewer does not draw these sections, so they are left out of the preview.",
     "unsupported": {
-      "tint": "Tints (palette effects)",
-      "slant": "Slanted or turned elements",
-      "blend": "Blends (transparency, additive)",
       "truetype": "TrueType fonts",
       "place": "[{{section}}] line {{line}}",
-      "more": "and {{count}} more"
+      "more": "and {{count}} more",
+      "rotation": "Rotated or projected elements"
     },
     "previewHeading": "Preview",
     "viewError": "The library could not open this lifebar",

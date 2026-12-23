@@ -8,6 +8,7 @@ import {
   readViewGlyph,
   resolveLoadedSprites,
 } from "../wasm/lifebar-bridge.ts";
+import { tintImage } from "./canvas-effects.ts";
 import {
   type DrawList,
   OP,
@@ -27,6 +28,10 @@ import { drawStandIn } from "./stand-in.ts";
 
 /** How far into a call its frames are decoded ahead (5 s), tick by tick. */
 const CALL_TICKS_PREPARED = 300;
+
+/** The ticks of the lifebar's own motion decoded ahead at open (5 s), every fourth tick. */
+const AMBIENT_TICKS = 300;
+const AMBIENT_STEP = 4;
 
 /** What to outline: the sprites an element names, and the side of the view it is on. */
 export interface Outline {
@@ -134,6 +139,7 @@ function defaultPainter(
       readViewGlyph(view, font, bank, codepoint),
     face: (portrait) => standIn(portrait, faceSize),
     bake,
+    tint: tintImage,
     onAssetError: (message) => console.warn(message),
   });
 }
@@ -177,6 +183,24 @@ const defaultDeps: LifebarPreviewDeps = {
   cancelFrame: (handle) => cancelAnimationFrame(handle),
   observe: defaultObserve,
 };
+
+/**
+ * The dark ground of a fight screen, painted on the canvas itself so that the
+ * pixels a lifebar blends with (an add, a subtract) are opaque colours, as the
+ * match's picture is, and not a transparent canvas.
+ */
+function paintGround(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+): void {
+  const ground = ctx.createLinearGradient(0, 0, 0, height);
+  ground.addColorStop(0, "#2b3447");
+  ground.addColorStop(0.6, "#1a2030");
+  ground.addColorStop(1, "#10131b");
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, 0, width, height);
+}
 
 function sameRect(a: Rect | null, b: Rect | null): boolean {
   if (a === null || b === null) return a === b;
@@ -301,10 +325,34 @@ export function createLifebarPreview(
     repaint = false;
     if (ctx === null || list === null) return "changed";
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    paintGround(ctx, canvas.width, canvas.height);
     painter.paint(ctx, list, scale);
     if (bounds !== null) drawOutline(bounds);
     return "changed";
+  }
+
+  /**
+   * Decodes, in one call, the sprites the lifebar shows by itself over a few
+   * seconds (a looping animation shows a new frame every few ticks, and each
+   * one decoded in mid-play costs a frame, since decoding sends the whole
+   * sheet). The ticks go up from 0, so the lifebar's meters meet nothing odd:
+   * the first real frame goes back to the start, which starts them full.
+   */
+  function warmAmbient(): void {
+    const lists: DrawList[] = [];
+    for (let tick = 0; tick <= AMBIENT_TICKS; tick += AMBIENT_STEP) {
+      const state = buildMatchState(
+        options.controls,
+        options.features,
+        tick,
+        options.faceSize,
+      );
+      const composed = deps.compose(options.view, JSON.stringify(state), tick);
+      if (!composed.ok) return;
+      const parsed = parseDrawList(composed.list);
+      if (parsed.ok) lists.push(parsed.list);
+    }
+    painter.preload(lists);
   }
 
   function prepareCall(name: CallName): void {
@@ -346,6 +394,7 @@ export function createLifebarPreview(
     (visible) => loop.setVisible(visible),
   );
   fit();
+  warmAmbient();
   if (ctx === null) problem("the browser gave no canvas to draw on");
 
   return {
@@ -366,6 +415,8 @@ export function createLifebarPreview(
     destroy() {
       loop.destroy();
       stopObserving();
+      // The sprites and their recoloured copies go with the lifebar.
+      painter.reset();
       canvas.remove();
     },
   };

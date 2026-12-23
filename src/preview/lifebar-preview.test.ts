@@ -32,7 +32,8 @@ function setup(options: { lists?: string[]; composeError?: boolean } = {}) {
     preload: vi.fn(),
   };
   const ctx = {
-    clearRect: vi.fn(),
+    createLinearGradient: () => ({ addColorStop: vi.fn() }),
+    fillRect: vi.fn(),
     setTransform: vi.fn(),
     save: vi.fn(),
     restore: vi.fn(),
@@ -73,7 +74,16 @@ function setup(options: { lists?: string[]; composeError?: boolean } = {}) {
     },
     deps,
   );
+  // What opening the preview composed ahead is kept apart from what the tests ask.
+  const warm = {
+    composed: compose.mock.calls.map((c) => ({ state: c[1], tick: c[2] })),
+    preloaded: painter.preload.mock.calls.map((c) => c[0]),
+  };
+  compose.mockClear();
+  painter.preload.mockClear();
+  composed = 0;
   return {
+    warm,
     stage,
     controls,
     preview,
@@ -112,6 +122,8 @@ describe("createLifebarPreview", () => {
     expect(state.faces[0].size).toEqual([28, 28]);
     expect(h.painted).toHaveLength(1);
     expect(h.painted[0].ops).toEqual([[0, 1, 0, 10, 10, 20, 8, 0]]);
+    // The ground is painted first, so what a lifebar blends with is opaque.
+    expect(h.ctx.fillRect).toHaveBeenCalled();
   });
 
   it("composes at the clock's tick and paints only when the picture changed", () => {
@@ -188,6 +200,22 @@ describe("createLifebarPreview", () => {
     expect(h.onOutline).toHaveBeenLastCalledWith({ x: 10, y: 10, w: 20, h: 8 });
   });
 
+  it("decodes what the lifebar shows by itself before the first frame, so a looping animation does not stop at each new sprite", () => {
+    const ticks = h.warm.composed.map((c) => c.tick);
+    expect(ticks.length).toBeGreaterThan(50);
+    expect(ticks[0]).toBe(0);
+    expect(ticks.every((t, i) => i === 0 || t > ticks[i - 1])).toBe(true);
+    expect(ticks[ticks.length - 1]).toBeGreaterThanOrEqual(300);
+    for (const c of h.warm.composed) {
+      expect(
+        JSON.parse(c.state).calls.every((x: { call: number }) => x.call === 0),
+      ).toBe(true);
+    }
+    expect(h.warm.preloaded).toHaveLength(1);
+    expect(h.warm.preloaded[0]).toHaveLength(ticks.length);
+    expect(h.painted).toHaveLength(0);
+  });
+
   it("composes a call's frames ahead at the same tick and hands them to the painter in one go", () => {
     h.preview.wake();
     h.runFrame(100);
@@ -246,5 +274,6 @@ describe("createLifebarPreview", () => {
     h.preview.destroy();
     expect(h.isScheduled()).toBe(false);
     expect(h.stage.querySelector("canvas")).toBeNull();
+    expect(h.painter.reset).toHaveBeenCalledTimes(2);
   });
 });

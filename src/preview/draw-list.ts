@@ -10,6 +10,14 @@ export const OP = {
   TEXT: 3,
   CLIP: 4,
   NO_CLIP: 5,
+  /** A tint holds for the sprites and glyphs up to the op that lifts it (decision 007 of the library). */
+  TINT: 6,
+  NO_TINT: 7,
+  /** A blend: type 1 add, 2 subtract, 3 subtract the grey then add; source and destination 0..255. */
+  BLEND: 8,
+  NO_BLEND: 9,
+  /** A bar's shift sprite, drawn under the blend in force. */
+  SHIFT: 10,
 } as const;
 
 /** One op: its code, then its fields (see `view/wire.go` in the library). */
@@ -96,7 +104,11 @@ export function drawnBoundsOfSprites(
       clip = null;
       continue;
     }
-    if (op[0] !== OP.SPRITE || !refs.has(`${op[1]},${op[2]}`)) continue;
+    if (
+      (op[0] !== OP.SPRITE && op[0] !== OP.SHIFT) ||
+      !refs.has(`${op[1]},${op[2]}`)
+    )
+      continue;
     let box: Rect | null = { x: op[3], y: op[4], w: op[5], h: op[6] };
     if (clip !== null) box = intersection(box, clip);
     if (box === null) continue;

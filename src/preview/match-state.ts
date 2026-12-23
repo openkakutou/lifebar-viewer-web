@@ -98,7 +98,7 @@ function defaultSide(
     life,
     power,
     guard: 100,
-    stun: 0,
+    stun: 100,
     redLife: 0,
     roundsWon: 0,
     winKind: "normal",

@@ -153,7 +153,7 @@ describe("renderFilesSection", () => {
           problems: [],
           unsupported: [
             {
-              kind: "tint",
+              kind: "rotation",
               count: 7,
               where: [
                 { section: "Lifebar", line: 12 },
@@ -176,7 +176,7 @@ describe("renderFilesSection", () => {
     );
     const text =
       root.querySelector(".files-section__unsupported")?.textContent ?? "";
-    expect(text).toContain("Tints");
+    expect(text).toContain("Rotated or projected elements");
     expect(text).toContain("7");
     expect(text).toContain("[Lifebar] line 12");
     expect(text).toContain("and 2 more");

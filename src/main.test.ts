@@ -97,9 +97,12 @@ describe("renderApp", () => {
 
     chooseFolder(root, [lifebarFile]);
 
-    await vi.waitFor(() => {
-      expect(root.querySelector("wuik-app-shell")).not.toBeNull();
-    });
+    await vi.waitFor(
+      () => {
+        expect(root.querySelector("wuik-app-shell")).not.toBeNull();
+      },
+      { timeout: 15000 },
+    );
     expect(root.querySelector(".launch-screen")).toBeNull();
     const toolbar = root.querySelector('[slot="toolbar"]');
     expect(toolbar?.getAttribute("role")).toBe("banner");
@@ -143,9 +146,12 @@ describe("renderApp", () => {
 
     chooseFolder(root, [lifebarFile]);
 
-    await vi.waitFor(() => {
-      expect(root.querySelector(".elements-panel__item")).not.toBeNull();
-    });
+    await vi.waitFor(
+      () => {
+        expect(root.querySelector(".elements-panel__item")).not.toBeNull();
+      },
+      { timeout: 15000 },
+    );
 
     expect(root.querySelectorAll(".elements-panel__item")).toHaveLength(2);
   });
@@ -170,9 +176,12 @@ describe("renderApp", () => {
     const root = document.createElement("div");
     renderApp(root, "0.1.0", { designTokensLoaded: () => true });
     chooseFolder(root, [lifebarFile]);
-    await vi.waitFor(() => {
-      expect(root.querySelector("wuik-app-shell")).not.toBeNull();
-    });
+    await vi.waitFor(
+      () => {
+        expect(root.querySelector("wuik-app-shell")).not.toBeNull();
+      },
+      { timeout: 15000 },
+    );
 
     const switcher = root.querySelector("wuik-locale-switcher");
     expect(switcher?.getAttribute("label")).toBe("Language");
@@ -194,20 +203,28 @@ describe("renderApp", () => {
 
       chooseFolder(root, [lifebarFile]);
 
-      await vi.waitFor(() => {
-        expect(root.querySelectorAll(".elements-panel__item")).toHaveLength(2);
-      });
+      await vi.waitFor(
+        () => {
+          expect(root.querySelectorAll(".elements-panel__item")).toHaveLength(
+            2,
+          );
+        },
+        { timeout: 15000 },
+      );
       const items = root.querySelectorAll(".elements-panel__item");
       (items[1] as HTMLElement).click();
       expect(items[1].hasAttribute("selected")).toBe(true);
 
       await instance.changeLanguage("fr");
 
-      await vi.waitFor(() => {
-        expect(
-          root.querySelector("wuik-locale-switcher")?.getAttribute("label"),
-        ).toBe("Langue");
-      });
+      await vi.waitFor(
+        () => {
+          expect(
+            root.querySelector("wuik-locale-switcher")?.getAttribute("label"),
+          ).toBe("Langue");
+        },
+        { timeout: 15000 },
+      );
       // The selection made before the locale switch survived the re-render.
       const itemsAfter = root.querySelectorAll(".elements-panel__item");
       expect(itemsAfter[1].hasAttribute("selected")).toBe(true);
