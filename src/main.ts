@@ -1,23 +1,16 @@
 import "@openkakutou/web-ui-kit/tokens.css";
 import "@openkakutou/web-ui-kit";
 import "./style.css";
-import type { WuikLocaleSwitcherElement } from "@openkakutou/web-ui-kit";
+import { setLifebarDocument } from "./document/lifebar-document-store.ts";
+import { setSffSpriteSheet } from "./document/sff-sprite-sheet-store.ts";
+import type { ElementsPanelOptions } from "./elements/elements-panel.ts";
+import { initAppI18n, onLocaleChange, t } from "./i18n/i18n.ts";
+import type { LifebarFolderInputViewOptions } from "./input/lifebar-folder-input-view.ts";
+import { renderLaunchScreen } from "./shell/launch-screen.ts";
 import {
-  getLifebarDocument,
-  setLifebarDocument,
-} from "./document/lifebar-document-store.ts";
-import {
-  getSffSpriteSheet,
-  setSffSpriteSheet,
-} from "./document/sff-sprite-sheet-store.ts";
-import { renderElementsPanel } from "./elements/elements-panel.ts";
-import { getI18n, initAppI18n, onLocaleChange, t } from "./i18n/i18n.ts";
-import { renderLifebarFolderInput } from "./input/lifebar-folder-input-view.ts";
-import {
-  defaultSimulatedValue,
-  detectSimulatableSlots,
-} from "./simulation/simulated-values.ts";
-import { renderSimulationControls } from "./simulation/simulation-controls.ts";
+  type WorkspaceHandle,
+  renderWorkspaceShell,
+} from "./shell/workspace-shell.ts";
 import { appVersion } from "./version.ts";
 
 // The app's own brand name -- a proper noun, deliberately never translated
@@ -50,30 +43,36 @@ export function designTokensLoaded(
 export interface RenderAppOptions {
   /** Overridable for testing; defaults to the real stylesheet probe. */
   designTokensLoaded?: () => boolean;
+  /** Forwarded to the folder input (the launch screen's and the dialog's); injectable for testing. */
+  input?: Pick<
+    LifebarFolderInputViewOptions,
+    "fileOptions" | "spriteSheetOptions"
+  >;
+  /** Forwarded to the elements panel; injectable for testing. */
+  elements?: Pick<
+    ElementsPanelOptions,
+    "resolveSpritePixels" | "bridgeOptions" | "getContext2d" | "drawSprite"
+  >;
 }
 
 // `renderApp` is only ever really invoked once per page (from `mount()`),
-// but tests call it repeatedly on the same or a fresh root -- torn down at
-// the top of every call, before a fresh one is made, so a locale-change
-// subscription from a previous call never accumulates or fires against
-// content no longer on the page. Mirrors `lifebar-editor`'s own
-// replace-not-accumulate handling of a render-owned live subscription.
+// but tests call it repeatedly on the same or a fresh root -- the degraded
+// error view's locale subscription is torn down at the top of every call,
+// before a fresh one is made, so it never accumulates or fires against
+// content no longer on the page.
 let currentUnsubscribeLocaleChange: (() => void) | undefined;
 
 /**
- * Builds the app's root frame — a `web-ui-kit` `<wuik-app-shell>` with the
- * app title (plus version) in the toolbar and the lifebar folder input as
- * `<main>` content. Once a lifebar loads, its sprite sheet (item 003) is
- * auto-resolved from the same folder — see
+ * Builds the app's root: the launch screen until a first lifebar loads, then
+ * the workspace shell (toolbar, section list) for the rest of the session --
+ * see .ux/decisions/001-lifebar-viewer-structure.md. A lifebar's sprite sheet
+ * (item 003) is auto-resolved from the same folder, see
  * .vibe/decisions/003-sprite-sheet-resolved-from-the-same-folder-no-separate-picker.md.
- * No sidebar content is slotted yet: no other screen exists in this repo
- * yet to navigate to — see
- * .vibe/decisions/001-web-ui-kit-scaffold-adoption-and-token-failure-detection.md.
  *
- * If the design tokens stylesheet failed to load at runtime, the shell is
- * not mounted at all — it depends on those same tokens for its own layout
- * and would render broken/unstyled — and a plain, dependency-free error
- * message is shown instead, so the page is never blank.
+ * If the design tokens stylesheet failed to load at runtime, nothing of the
+ * above is mounted -- the shell depends on those same tokens for its own
+ * layout and would render broken/unstyled -- and a plain, dependency-free
+ * error message is shown instead, so the page is never blank.
  */
 export function renderApp(
   root: HTMLElement,
@@ -94,79 +93,22 @@ export function renderApp(
     return;
   }
 
-  const shell = document.createElement("wuik-app-shell");
+  let workspace: WorkspaceHandle | undefined;
 
-  const toolbar = document.createElement("wuik-toolbar");
-  toolbar.slot = "toolbar";
-  toolbar.setAttribute("role", "banner");
-  const title = document.createElement("span");
-  title.className = "app-title";
-  title.textContent = `${APP_TITLE} — v${version}`;
-  toolbar.appendChild(title);
-
-  const localeSwitcher = document.createElement(
-    "wuik-locale-switcher",
-  ) as unknown as WuikLocaleSwitcherElement;
-  localeSwitcher.className = "locale-switcher";
-  localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
-  localeSwitcher.i18n = getI18n();
-  toolbar.appendChild(localeSwitcher);
-
-  shell.appendChild(toolbar);
-
-  const main = document.createElement("main");
-  shell.appendChild(main);
-
-  const simulationSection = document.createElement("div");
-  const elementsSection = document.createElement("div");
-  // Persisted across re-renders (not recreated per call) so a selected
-  // element stays selected once the sprite sheet resolves and the preview
-  // re-renders with real sprites -- see elements-panel.ts's own
-  // ElementsPanelOptions.selection.
-  const elementSelection: { index: number | null } = { index: null };
-  // Simulated values (backlog item 005) persist across re-renders the same
-  // way -- loading a new sprite sheet, or any other reason the elements
-  // panel re-renders, must never reset a value the user already set. Keyed
-  // by SimulatableSlot.key; a slot with no entry yet shows no overlay,
-  // never a default the user didn't actually choose.
-  const simulatedValues: Record<string, number> = {};
-  const refreshElementsPanel = (): void => {
-    renderElementsPanel(
-      elementsSection,
-      getLifebarDocument()?.document ?? null,
-      getSffSpriteSheet()?.spriteGroups ?? null,
-      getSffSpriteSheet()?.sffBytes ?? null,
-      { selection: elementSelection, simulatedValues },
-    );
-  };
-  const refreshSimulationControls = (): void => {
-    renderSimulationControls(
-      simulationSection,
-      getLifebarDocument()?.document ?? null,
-      simulatedValues,
-      (key, value) => {
-        simulatedValues[key] = value;
-        refreshElementsPanel();
-      },
-    );
-  };
-
-  renderLifebarFolderInput(main, {
+  const input: LifebarFolderInputViewOptions = {
+    ...options.input,
     onLoaded: ({ document: parsedDocument, fileName, warnings }) => {
       setLifebarDocument({ fileName, document: parsedDocument, warnings });
-      // A freshly-loaded file starts every simulatable slot at its own
-      // default (life/power full, combo zero) so the controls and the
-      // preview overlay agree from the very first render -- never a
-      // slider reading 100 next to a preview with no overlay yet, which
-      // would only resolve once the user first touches something.
-      for (const key of Object.keys(simulatedValues)) {
-        delete simulatedValues[key];
+      // The previous lifebar's sheet must not be drawn under the new one's
+      // elements while the new sheet is still being read.
+      setSffSpriteSheet(null);
+      if (workspace === undefined) {
+        workspace = renderWorkspaceShell(root, version, {
+          input,
+          elements: options.elements,
+        });
       }
-      for (const slot of detectSimulatableSlots(parsedDocument)) {
-        simulatedValues[slot.key] = defaultSimulatedValue(slot.kind);
-      }
-      refreshSimulationControls();
-      refreshElementsPanel();
+      workspace.showLifebar();
     },
     onSpriteSheetResolved: (result) => {
       if (result.status === "success") {
@@ -178,25 +120,11 @@ export function renderApp(
       } else {
         setSffSpriteSheet(null);
       }
-      refreshElementsPanel();
+      workspace?.setSpriteSheet({ kind: "settled", result });
     },
-  });
-  main.append(simulationSection, elementsSection);
+  };
 
-  root.appendChild(shell);
-
-  // Live locale switching (backlog item 008): re-renders the elements
-  // panel and simulation controls -- through the same refresh closures
-  // every ordinary data change already uses, so the current element
-  // selection and simulated values survive untouched -- plus the
-  // switcher's own translated accessible label. The folder-input view
-  // handles its own currently-displayed text separately, internally (see
-  // lifebar-folder-input-view.ts).
-  currentUnsubscribeLocaleChange = onLocaleChange(() => {
-    localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
-    refreshSimulationControls();
-    refreshElementsPanel();
-  });
+  renderLaunchScreen(root, input);
 }
 
 /**

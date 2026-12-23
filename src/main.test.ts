@@ -1,3 +1,4 @@
+import "@openkakutou/web-ui-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetLifebarDocumentForTests } from "./document/lifebar-document-store.ts";
 import { resetSffSpriteSheetForTests } from "./document/sff-sprite-sheet-store.ts";
@@ -26,25 +27,21 @@ function makeFile(name: string, contents = "x"): File {
   return new File([contents], name);
 }
 
-function fakeFileEntry(fullPath: string, file: File) {
-  return {
-    isFile: true,
-    isDirectory: false,
-    fullPath,
-    file: (success: (file: File) => void) => success(file),
-  };
+/** Reports a folder to the app the way the kit's drop zone does. */
+function chooseFolder(root: HTMLElement, files: File[]): void {
+  const dropZone = root.querySelector("wuik-file-drop-zone");
+  if (!dropZone) throw new Error("drop zone not found");
+  dropZone.dispatchEvent(
+    new CustomEvent("wuik-files-selected", {
+      detail: { files, paths: files.map((file) => `pack/${file.name}`) },
+    }),
+  );
 }
 
-/** jsdom's DragEvent does not implement DataTransfer, so it is stubbed directly. */
-function dispatchDrop(target: Element, entries: unknown[]): void {
-  const event = new Event("drop", { bubbles: true, cancelable: true });
-  Object.defineProperty(event, "dataTransfer", {
-    value: {
-      items: entries.map((entry) => ({ webkitGetAsEntry: () => entry })),
-    },
-  });
-  target.dispatchEvent(event);
-}
+const lifebarFile = makeFile(
+  "fight.def",
+  "[P1 Life Bar]\npos = 5, 17\n[P2 Life Bar]\npos = 5, 17\n",
+);
 
 describe("renderApp", () => {
   beforeEach(() => {
@@ -59,28 +56,20 @@ describe("renderApp", () => {
     vi.unstubAllGlobals();
   });
 
-  it("mounts a wuik-app-shell root frame with a toolbar title (including the version) when design tokens are loaded", () => {
+  it("opens on the launch screen: the app name, what it does and a folder drop zone, with no section list yet", () => {
     const root = document.createElement("div");
 
     renderApp(root, "0.1.0", { designTokensLoaded: () => true });
 
-    const shell = root.querySelector("wuik-app-shell");
-    expect(shell).not.toBeNull();
-
-    const toolbar = shell?.querySelector('[slot="toolbar"]');
-    expect(toolbar?.tagName.toLowerCase()).toBe("wuik-toolbar");
-    expect(toolbar?.getAttribute("role")).toBe("banner");
-    expect(toolbar?.textContent).toBe("Lifebar Viewer — v0.1.0");
-
-    expect(shell?.querySelector("main")).not.toBeNull();
-  });
-
-  it("does not slot anything into the sidebar region", () => {
-    const root = document.createElement("div");
-
-    renderApp(root, "0.1.0", { designTokensLoaded: () => true });
-
-    expect(root.querySelector('[slot="sidebar"]')).toBeNull();
+    expect(root.querySelector("h1")?.textContent).toBe("Lifebar Viewer");
+    expect(root.querySelector(".launch-screen__intro")?.textContent).toContain(
+      "lifebar",
+    );
+    expect(
+      root.querySelector("wuik-file-drop-zone")?.hasAttribute("directory"),
+    ).toBe(true);
+    expect(root.querySelector("wuik-tabs")).toBeNull();
+    expect(root.querySelector("wuik-app-shell")).toBeNull();
   });
 
   it("sets the document title to the app name and version", () => {
@@ -97,10 +86,25 @@ describe("renderApp", () => {
     renderApp(root, "0.1.0", { designTokensLoaded: () => true });
     renderApp(root, "0.2.0", { designTokensLoaded: () => true });
 
-    expect(root.querySelectorAll("wuik-app-shell")).toHaveLength(1);
-    expect(root.querySelector('[slot="toolbar"]')?.textContent).toBe(
-      "Lifebar Viewer — v0.2.0",
-    );
+    expect(root.querySelectorAll(".launch-screen")).toHaveLength(1);
+  });
+
+  it("swaps the launch screen for the workspace shell once a lifebar loads, with the version in its toolbar", async () => {
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0", { designTokensLoaded: () => true });
+
+    chooseFolder(root, [lifebarFile]);
+
+    await vi.waitFor(() => {
+      expect(root.querySelector("wuik-app-shell")).not.toBeNull();
+    });
+    expect(root.querySelector(".launch-screen")).toBeNull();
+    const toolbar = root.querySelector('[slot="toolbar"]');
+    expect(toolbar?.getAttribute("role")).toBe("banner");
+    expect(toolbar?.textContent).toContain("Lifebar Viewer");
+    expect(toolbar?.textContent).toContain("v0.1.0");
+    expect(toolbar?.textContent).toContain("fight.def");
+    expect(root.querySelector('[slot="sidebar"]')).toBeNull();
   });
 
   it("renders without throwing and keeps a valid structure when given an empty version string", () => {
@@ -109,9 +113,7 @@ describe("renderApp", () => {
     expect(() =>
       renderApp(root, "", { designTokensLoaded: () => true }),
     ).not.toThrow();
-    expect(root.querySelector('[slot="toolbar"]')?.textContent).toBe(
-      "Lifebar Viewer — v",
-    );
+    expect(root.querySelector("h1")?.textContent).toBe("Lifebar Viewer");
   });
 
   it("shows a visible error message instead of a blank page when the design tokens stylesheet fails to load", () => {
@@ -133,49 +135,50 @@ describe("renderApp", () => {
     expect(document.title).toBe("Lifebar Viewer — v0.1.0");
   });
 
-  it("renders the elements panel once a folder with a lifebar file is dropped", async () => {
+  it("lists the lifebar's elements once a folder with a lifebar file is chosen", async () => {
     const root = document.createElement("div");
     renderApp(root, "0.1.0", { designTokensLoaded: () => true });
 
-    const dropZone = root.querySelector(".lifebar-folder-input__dropzone");
-    if (!dropZone) throw new Error("dropzone not found");
-    dispatchDrop(dropZone, [
-      fakeFileEntry(
-        "/pack/fight.def",
-        makeFile("fight.def", "[P1 Life Bar]\npos = 5, 17\n"),
-      ),
-    ]);
+    chooseFolder(root, [lifebarFile]);
 
     await vi.waitFor(() => {
       expect(root.querySelector(".elements-panel__item")).not.toBeNull();
     });
 
-    expect(root.querySelectorAll(".elements-panel__item")).toHaveLength(1);
-    // No .sff candidate was in the dropped folder, so the preview stays in
-    // the "waiting for a sheet" state rather than an error one.
+    expect(root.querySelectorAll(".elements-panel__item")).toHaveLength(2);
+    // No .sff candidate was in the folder, so the preview says so rather than
+    // showing an error.
     expect(
       root.querySelector(".elements-panel__waiting-message"),
     ).not.toBeNull();
   });
 
-  it("renders no elements panel before any lifebar folder has loaded", () => {
+  it("shows no elements panel before any lifebar folder has loaded", () => {
     const root = document.createElement("div");
     renderApp(root, "0.1.0", { designTokensLoaded: () => true });
 
     expect(root.querySelector(".elements-panel")).toBeNull();
   });
 
-  it("renders a locale switcher in the toolbar, labelled for accessibility", () => {
+  it("offers a locale switcher on the launch screen, labelled for accessibility", () => {
     const root = document.createElement("div");
 
     renderApp(root, "0.1.0", { designTokensLoaded: () => true });
 
     const switcher = root.querySelector("wuik-locale-switcher");
-    expect(switcher).not.toBeNull();
     expect(switcher?.getAttribute("label")).toBe("Language");
-    // Shadow-DOM content never contributes to the host's own light-DOM
-    // textContent, so the toolbar's exact-text assertions above are
-    // unaffected by the switcher living inside it.
+  });
+
+  it("keeps a locale switcher in the workspace toolbar, labelled for accessibility", async () => {
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0", { designTokensLoaded: () => true });
+    chooseFolder(root, [lifebarFile]);
+    await vi.waitFor(() => {
+      expect(root.querySelector("wuik-app-shell")).not.toBeNull();
+    });
+
+    const switcher = root.querySelector("wuik-locale-switcher");
+    expect(switcher?.getAttribute("label")).toBe("Language");
     expect(root.querySelector('[slot="toolbar"]')?.contains(switcher)).toBe(
       true,
     );
@@ -192,39 +195,14 @@ describe("renderApp", () => {
       const root = document.createElement("div");
       renderApp(root, "0.1.0", { designTokensLoaded: () => true });
 
-      const dropZone = root.querySelector(".lifebar-folder-input__dropzone");
-      if (!dropZone) throw new Error("dropzone not found");
-      const event = new Event("drop", { bubbles: true, cancelable: true });
-      Object.defineProperty(event, "dataTransfer", {
-        value: {
-          items: [
-            {
-              webkitGetAsEntry: () => ({
-                isFile: true,
-                isDirectory: false,
-                fullPath: "/pack/fight.def",
-                file: (success: (file: File) => void) =>
-                  success(
-                    new File(
-                      [
-                        "[P1 Life Bar]\npos = 5, 17\n[P2 Life Bar]\npos = 5, 17\n",
-                      ],
-                      "fight.def",
-                    ),
-                  ),
-              }),
-            },
-          ],
-        },
-      });
-      dropZone.dispatchEvent(event);
+      chooseFolder(root, [lifebarFile]);
 
       await vi.waitFor(() => {
         expect(root.querySelectorAll(".elements-panel__item")).toHaveLength(2);
       });
       const items = root.querySelectorAll(".elements-panel__item");
-      (items[1] as HTMLButtonElement).click();
-      expect(items[1].getAttribute("aria-pressed")).toBe("true");
+      (items[1] as HTMLElement).click();
+      expect(items[1].hasAttribute("selected")).toBe(true);
 
       await instance.changeLanguage("fr");
 
@@ -235,8 +213,8 @@ describe("renderApp", () => {
       });
       // The selection made before the locale switch survived the re-render.
       const itemsAfter = root.querySelectorAll(".elements-panel__item");
-      expect(itemsAfter[1].getAttribute("aria-pressed")).toBe("true");
-      expect(itemsAfter[0].getAttribute("aria-pressed")).toBe("false");
+      expect(itemsAfter[1].hasAttribute("selected")).toBe(true);
+      expect(itemsAfter[0].hasAttribute("selected")).toBe(false);
 
       await instance.changeLanguage("en");
     });

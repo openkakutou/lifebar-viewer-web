@@ -7,21 +7,38 @@
     "designTokensFailedBody": "La feuille de style des jetons de conception n'a pas pu se charger. Essayez de recharger la page ; si cela persiste, merci de le signaler."
   },
   "elements": {
-    "heading": "Éléments ({{count}})",
+    "heading": "Dans cette barre de vie ({{count}})",
     "empty": "Cette barre de vie ne contient aucun élément reconnu.",
     "unnamed": "(élément sans nom)",
     "noSpriteLayers": "Aucun calque de sprite sur cet élément.",
     "waitingForSheet": "Chargez une feuille de sprites pour prévisualiser les sprites de cet élément.",
     "unresolvedSprite": "Référence de sprite introuvable dans la feuille chargée : {{refs}}",
-    "waitingMessage": "En attente d'une feuille de sprites pour prévisualiser les éléments.",
+    "waitingMessage": "Aucune feuille de sprites chargée : l'aperçu montre seulement où se trouve chaque élément.",
     "malformedMixedPrefixing": "Mélange des entrées préfixées p1./p2. et des entrées non préfixées ; la disposition par joueur ne peut pas être déterminée.",
-    "malformedOneSidedPrefixing": "Seules les entrées d'un joueur (p1. ou p2.) sont présentes ; la disposition par joueur ne peut pas être déterminée."
+    "malformedOneSidedPrefixing": "Seules les entrées d'un joueur (p1. ou p2.) sont présentes ; la disposition par joueur ne peut pas être déterminée.",
+    "viewportLabel": "Aperçu de la barre de vie, zoom et déplacement",
+    "statusMalformed": "mal formé",
+    "statusNotFound": "sprite introuvable",
+    "loadingMessage": "Lecture de la feuille de sprites…",
+    "detail": {
+      "select": "Sélectionnez un élément pour voir de quoi il est fait.",
+      "line": "ligne {{line}}",
+      "position": "pos {{x}}, {{y}}",
+      "layerMalformed": "Calque {{index}} : la référence de sprite n'est pas un couple groupe, image, avec le décalage {{x}}, {{y}}",
+      "layerNoSheet": "Calque {{index}} : sprite {{ref}} (aucune feuille de sprites chargée), avec le décalage {{x}}, {{y}}",
+      "layerNotFound": "Calque {{index}} : sprite {{ref}} introuvable dans la feuille de sprites, avec le décalage {{x}}, {{y}}",
+      "layerFound": "Calque {{index}} : sprite {{ref}} ({{width}} × {{height}}) avec le décalage {{x}}, {{y}}"
+    },
+    "noLayersNotice": "Rien ne peut être dessiné : les éléments de cette barre de vie nomment leurs sprites d'une façon que le visualiseur ne lit pas encore (par exemple bg0.spr, mid.spr, front.spr) ; seuls les emplacements et les valeurs s'affichent."
   },
   "simulation": {
     "playerHeading": "P{{player}}",
     "lifeLabel": "P{{player}} — Vie",
     "powerLabel": "P{{player}} — Puissance",
-    "comboLabel": "Combo"
+    "comboLabel": "Combo",
+    "empty": "Cette barre de vie n'a aucune section de vie, de puissance ou de combo à essayer.",
+    "lifeHeading": "Vie",
+    "powerHeading": "Puissance"
   },
   "input": {
     "folderLabel": "Sélectionnez un dossier de barre de vie (contenant son fichier .def, par ex. fight.def)",
@@ -38,8 +55,6 @@
     "success": "{{fileName}} chargé — {{count}} {{word}} reconnue(s)",
     "warningsSuffix": ", {{count}} {{word}} non reconnue(s) ignorée(s)",
     "needsSelection": "{{count}} fichiers de barre de vie possibles trouvés — choisissez lequel charger.",
-    "errorNoFilesDrop": "Impossible de lire le dossier déposé — votre navigateur ne prend peut-être pas en charge le glisser-déposer de dossiers ici. Essayez plutôt le bouton du sélecteur de dossier.",
-    "errorNoFilesPicker": "Ce dossier est vide — choisissez un dossier contenant le fichier .def de la barre de vie.",
     "errorNoCandidate": "Aucun fichier de barre de vie au format .def trouvé dans ce dossier — un fichier comme fight.def est attendu.",
     "errorReadFile": "Impossible de lire {{fileName}} : {{message}}",
     "errorParseFile": "Impossible d'analyser {{fileName}} : {{message}}",
@@ -48,6 +63,45 @@
     "spriteMultipleFound": "Plusieurs feuilles de sprites trouvées ({{count}}) — non résolu.",
     "spriteReadError": "Impossible de lire la feuille de sprites {{fileName}} : {{message}}.",
     "spriteSetupError": "Le module WASM lifebar n'est pas disponible ({{message}}). Exécutez « npm run wasm:download:lifebar -- <version> » pour le récupérer.",
-    "spriteParseError": "Impossible d'analyser la feuille de sprites {{fileName}} : {{message}}."
+    "spriteParseError": "Impossible d'analyser la feuille de sprites {{fileName}} : {{message}}.",
+    "errorNoFiles": "Ce dossier est vide — choisissez un dossier qui contient le fichier .def de la barre de vie.",
+    "errorShort": "Ce dossier n'a pas pu être chargé."
+  },
+  "shell": {
+    "section": {
+      "preview": "Aperçu",
+      "elements": "Éléments",
+      "files": "Fichiers"
+    },
+    "help": {
+      "preview": "La barre de vie telle que ses sprites la placent. Changez une valeur : l'aperçu suit aussitôt.",
+      "elements": "Chaque partie de la barre de vie reconnue par le visualiseur. Sélectionnez-en une pour voir de quoi elle est faite et où elle se trouve dans l'aperçu.",
+      "files": "Le fichier de la barre de vie, sa feuille de sprites et les sections que le visualiseur a lues ou ignorées."
+    },
+    "openLifebar": "Ouvrir une autre barre de vie…",
+    "openDialog": {
+      "heading": "Ouvrir une autre barre de vie"
+    }
+  },
+  "preview": {
+    "valuesHeading": "Valeurs à essayer",
+    "outlines": "Entourer les éléments"
+  },
+  "launchScreen": {
+    "intro": "Voyez une barre de vie MUGEN ou Ikemen GO comme un combat la montre, essayez ses valeurs de vie, de puissance et de combo, et vérifiez de quoi elle est faite.",
+    "features": {
+      "preview": "voir la barre de vie comme ses sprites la placent et changer ses valeurs de vie, de puissance et de combo.",
+      "elements": "lister chaque partie reconnue, avec sa position et ses calques de sprites.",
+      "files": "vérifier le fichier de la barre de vie, sa feuille de sprites et les sections ignorées."
+    }
+  },
+  "files": {
+    "filesHeading": "Fichiers",
+    "lifebarFile": "Fichier de la barre de vie",
+    "spriteSheet": "Feuille de sprites",
+    "spriteLoading": "Lecture de la feuille de sprites…",
+    "recognizedHeading": "Sections reconnues ({{count}})",
+    "skippedHeading": "Sections ignorées ({{count}})",
+    "skippedHint": "Le visualiseur ne dessine pas ces sections : elles sont absentes de l'aperçu."
   }
 }

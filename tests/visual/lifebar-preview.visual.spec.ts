@@ -3,9 +3,9 @@ import { waitForVisualReady } from "@openkakutou/web-ui-kit/testing/visual-prese
 import { expect, test } from "@playwright/test";
 
 /**
- * Visual-regression baselines for the elements panel's live composite
- * preview (backlog item 012) -- driven against a real, purpose-authored
- * lifebar fixture loaded through the app's real folder-picker input, with
+ * Visual-regression baselines for the launch screen and the three sections
+ * (Preview, Elements, Files) -- driven against a real, purpose-authored
+ * lifebar fixture loaded through the app's real folder drop zone, with
  * sprites decoded through the real `lifebar` WASM bridge. See
  * .vibe/decisions/010-visual-regression-fixture-uses-real-sprite-decode.md
  * for why the fixture pairs a synthetic `.def` with the project's existing
@@ -18,28 +18,35 @@ import { expect, test } from "@playwright/test";
 // existing real v1-basic.sff sprite fixture -- see fight.def's own header
 // comment and .vibe/decisions/010) uploaded via Playwright's
 // directory-upload support, since the real app only accepts a folder
-// through its `<input webkitdirectory>` picker, not an arbitrary file list.
+// through its `<wuik-file-drop-zone directory>`, not an arbitrary file list.
 const lifebarPackDir = path.resolve(
   import.meta.dirname,
   "fixtures",
   "lifebar-pack",
 );
 
-const PREVIEW_SELECTOR = ".elements-panel__preview";
+const PREVIEW_SELECTOR = ".preview-layout";
+
+type Page = import("@playwright/test").Page;
 
 /**
- * Loads the fixture lifebar pack through the real folder picker, then waits
- * for the composite preview to have actually drawn real decoded sprite
+ * Loads the fixture lifebar pack through the real folder drop zone, then
+ * waits for the composite preview to have actually drawn real decoded sprite
  * pixels -- the sprite sheet's async decode-and-draw isn't otherwise
  * observable from the DOM/status text alone. Scans the whole canvas for any
  * non-transparent pixel rather than checking one hardcoded coordinate, so
  * this readiness wait stays valid regardless of where a (possibly
  * regressed) layout actually draws.
  */
-async function loadFixtureLifebar(page: import("@playwright/test").Page) {
+async function loadFixtureLifebar(page: Page) {
   await page.goto("/");
-  await page.setInputFiles("#lifebar-folder-picker", lifebarPackDir);
-  await expect(page.getByRole("status")).toContainText("Sprite sheet:");
+  await page.setInputFiles(
+    'wuik-file-drop-zone input[type="file"]',
+    lifebarPackDir,
+  );
+  await expect(page.locator(".files-section")).toContainText(
+    "Sprite sheet: v1-basic.sff",
+  );
   await page.waitForFunction(
     () => {
       const canvas = document.querySelector<HTMLCanvasElement>(
@@ -58,8 +65,15 @@ async function loadFixtureLifebar(page: import("@playwright/test").Page) {
   );
 }
 
-test.describe("elements panel composite preview", () => {
-  test("matches its baseline at rest (default simulated values)", async ({
+test.describe("lifebar viewer screens", () => {
+  test("launch screen matches its baseline", async ({ page }) => {
+    await page.goto("/");
+    await waitForVisualReady(page);
+
+    await expect(page).toHaveScreenshot("launch-screen.png");
+  });
+
+  test("preview matches its baseline at rest (default simulated values)", async ({
     page,
   }) => {
     await loadFixtureLifebar(page);
@@ -70,7 +84,7 @@ test.describe("elements panel composite preview", () => {
     );
   });
 
-  test("matches its baseline after driving simulated values, with diagnostic overlays visible", async ({
+  test("preview matches its baseline after driving simulated values, with diagnostic overlays visible", async ({
     page,
   }) => {
     await loadFixtureLifebar(page);
@@ -86,17 +100,40 @@ test.describe("elements panel composite preview", () => {
       "combo-5": "12",
     };
     for (const [slotKey, value] of Object.entries(driven)) {
-      const input = page.locator(
-        `input[type="number"][data-slot-key="${slotKey}"]`,
+      const slider = page.locator(
+        `wuik-slider[data-slot-key="${slotKey}"] input`,
       );
-      await input.fill(value);
-      await expect(input).toHaveValue(value);
+      await slider.fill(value);
+      await expect(slider).toHaveValue(value);
     }
 
     await waitForVisualReady(page);
 
     await expect(page.locator(PREVIEW_SELECTOR)).toHaveScreenshot(
       "preview-with-simulated-values.png",
+    );
+  });
+
+  test("elements section matches its baseline with an element selected", async ({
+    page,
+  }) => {
+    await loadFixtureLifebar(page);
+    await page.getByRole("tab", { name: "Elements" }).click();
+    await page.locator(".elements-panel__item").nth(1).click();
+    await waitForVisualReady(page);
+
+    await expect(
+      page.locator(".workspace-shell__section-body--elements"),
+    ).toHaveScreenshot("elements-section.png");
+  });
+
+  test("files section matches its baseline", async ({ page }) => {
+    await loadFixtureLifebar(page);
+    await page.getByRole("tab", { name: "Files" }).click();
+    await waitForVisualReady(page);
+
+    await expect(page.locator(".files-section")).toHaveScreenshot(
+      "files-section.png",
     );
   });
 });

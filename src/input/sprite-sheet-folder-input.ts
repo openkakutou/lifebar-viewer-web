@@ -89,6 +89,22 @@ function findDeclaredSpriteSheetFileName(
 }
 
 /**
+ * Whether `candidate` is the sheet a `[Files]` entry names. The entry is a
+ * path relative to the lifebar (`sff/fight.sff`, possibly written with
+ * backslashes), so it is matched against the end of the candidate's
+ * folder-relative path: a bare file name matches a sheet in any folder, a
+ * path only the sheet in that folder.
+ */
+function isDeclaredSheet(candidate: GatheredFile, declared: string): boolean {
+  const wanted = declared
+    .toLowerCase()
+    .replace(/\\/g, "/")
+    .replace(/^\.\//, "");
+  const path = candidate.relativePath.toLowerCase();
+  return path === wanted || path.endsWith(`/${wanted}`);
+}
+
+/**
  * Filters `files` (the same folder listing already gathered for the
  * lifebar file) down to `.sff` candidates: none found leaves the sprite
  * sheet unresolved (not an error — the lifebar itself still loaded fine).
@@ -116,13 +132,12 @@ export async function loadSpriteSheetFromFolderFiles(
     const declaredFileName = document
       ? findDeclaredSpriteSheetFileName(document)
       : null;
-    const matched = declaredFileName
-      ? candidates.find(
-          (candidate) =>
-            candidate.file.name.toLowerCase() ===
-            declaredFileName.toLowerCase(),
-        )
-      : undefined;
+    let matched: GatheredFile | undefined;
+    if (declaredFileName) {
+      matched = candidates.find((candidate) =>
+        isDeclaredSheet(candidate, declaredFileName),
+      );
+    }
     if (!matched) {
       return { status: "multiple-found", candidates };
     }

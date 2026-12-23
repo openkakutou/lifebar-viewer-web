@@ -7,8 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A first screen that says what the viewer does, with one drop zone for the lifebar folder, instead of a bare file picker.
+- Once a lifebar is loaded, the viewer has three sections: Preview, Elements and Files. The Preview takes the whole window, can be zoomed and moved, and the values to try sit beside it. Elements shows, for the element you select, its line in the file, its position and each sprite layer. Files shows the lifebar file, its sprite sheet and the sections that were read or skipped, with their lines.
+- Life and power can now be tried on lifebars that use the plain `[Lifebar]` and `[Powerbar]` sections, as Ikemen GO's own lifebar does, not only on the old `P1 Life Bar` names.
+- A switch, "Outline elements", shows the outline of every element over the preview; it is off by default, and the selected element is always outlined.
+- The preview now says why it is empty: the sprite sheet is being read, there is none, or no element names its sprites in a way the viewer reads.
+
+### Changed
+
+- Moved to web-ui-kit 0.24. The folder picker, the choice between several `.def` files, the buttons and the element list use the kit's own components, and the number field next to each slider is gone, since the slider already shows its value.
+- A folder that holds several `.def` files (fonts, menus, a character select screen) now loads its `fight.def` straight away instead of asking which file is the lifebar. The question is asked only when no single `fight.def` stands out.
+- The whole viewer now stays inside the window instead of scrolling the page.
+- Moving a value no longer decodes the sprites again.
+
 ### Fixed
 
+- A lifebar whose `[Files]` section gives its sprite sheet in a sub-folder (`sff = sff/fight.sff`, as MFJ2 does) now finds its sprite sheet.
 - The semi-transparent edges of a lifebar's PNG sprites are no longer darkened: sprites are decoded as Ikemen GO does. Lifebars also load with one module less to download.
 
 ## [0.12.0] - 2026-12-16

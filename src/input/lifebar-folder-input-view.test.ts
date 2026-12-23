@@ -1,3 +1,4 @@
+import "@openkakutou/web-ui-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
 import { resetLifebarBridgeForTests } from "../wasm/lifebar-bridge.ts";
@@ -26,45 +27,27 @@ function withRelativePath(file: File, relativePath: string): File {
   return file;
 }
 
-function fakeFileEntry(fullPath: string, file: File) {
-  return {
-    isFile: true,
-    isDirectory: false,
-    fullPath,
-    file: (success: (file: File) => void) => success(file),
-  };
-}
-
-/** jsdom's DragEvent does not implement DataTransfer, so it is stubbed directly. */
-function dispatchDrop(target: Element, entries: unknown[]): void {
-  const event = new Event("drop", { bubbles: true, cancelable: true });
-  Object.defineProperty(event, "dataTransfer", {
-    value: {
-      items: entries.map((entry) => ({ webkitGetAsEntry: () => entry })),
-    },
-  });
-  target.dispatchEvent(event);
-}
-
-function picker(root: HTMLElement): HTMLInputElement {
-  return root.querySelector('input[type="file"]') as HTMLInputElement;
+function dropZone(root: HTMLElement): HTMLElement {
+  return root.querySelector("wuik-file-drop-zone") as HTMLElement;
 }
 
 function status(root: HTMLElement): HTMLElement {
   return root.querySelector('[role="status"]') as HTMLElement;
 }
 
-function dropZone(root: HTMLElement): HTMLElement {
-  return root.querySelector(".lifebar-folder-input__dropzone") as HTMLElement;
-}
-
+/** Reports a folder to the app the way the kit's drop zone does, whether it was picked or dropped. */
 async function selectViaPicker(
   root: HTMLElement,
   files: File[],
 ): Promise<void> {
-  const input = picker(root);
-  Object.defineProperty(input, "files", { value: files, configurable: true });
-  input.dispatchEvent(new Event("change", { bubbles: true }));
+  dropZone(root).dispatchEvent(
+    new CustomEvent("wuik-files-selected", {
+      detail: {
+        files,
+        paths: files.map((file) => file.webkitRelativePath || file.name),
+      },
+    }),
+  );
   await vi.waitFor(() => {
     if (status(root).textContent === "Reading…")
       throw new Error("still loading");
@@ -81,7 +64,7 @@ describe("renderLifebarFolderInput", () => {
     renderLifebarFolderInput(root, { onLoaded: vi.fn() });
 
     expect(root.textContent?.toLowerCase()).toContain("folder");
-    expect(picker(root).getAttribute("webkitdirectory")).not.toBeNull();
+    expect(dropZone(root).hasAttribute("directory")).toBe(true);
   });
 
   it("auto-loads and reports success when exactly one candidate is picked", async () => {
@@ -150,7 +133,7 @@ describe("renderLifebarFolderInput", () => {
     expect(status(root).textContent?.toLowerCase()).toContain(".def");
   });
 
-  it("prompts with a keyboard-navigable choice when multiple candidates exist, and does not auto-load", async () => {
+  it("prompts with a radio group when several .def files exist and none is the fight.def, and does not auto-load", async () => {
     const onLoaded = vi.fn();
     const root = document.createElement("div");
     renderLifebarFolderInput(root, {
@@ -159,14 +142,14 @@ describe("renderLifebarFolderInput", () => {
     });
 
     await selectViaPicker(root, [
-      withRelativePath(makeFile("fight.def"), "pack/fight.def"),
-      withRelativePath(makeFile("fight2.def"), "pack/alt/fight2.def"),
+      withRelativePath(makeFile("lifebar-a.def"), "pack/lifebar-a.def"),
+      withRelativePath(makeFile("lifebar-b.def"), "pack/alt/lifebar-b.def"),
     ]);
 
-    const options = root.querySelectorAll('input[type="radio"]');
+    const options = root.querySelectorAll("wuik-radio-option");
     expect(options).toHaveLength(2);
-    expect(root.textContent).toContain("pack/fight.def");
-    expect(root.textContent).toContain("pack/alt/fight2.def");
+    expect(root.textContent).toContain("pack/lifebar-a.def");
+    expect(root.textContent).toContain("pack/alt/lifebar-b.def");
     expect(onLoaded).not.toHaveBeenCalled();
 
     const confirmButton = root.querySelector(
@@ -174,7 +157,11 @@ describe("renderLifebarFolderInput", () => {
     ) as HTMLElement;
     expect(confirmButton.hasAttribute("disabled")).toBe(true);
 
-    (options[1] as HTMLInputElement).click();
+    root
+      .querySelector("wuik-radio-group")
+      ?.dispatchEvent(
+        new CustomEvent("wuik-change", { detail: { value: "1" } }),
+      );
     expect(confirmButton.hasAttribute("disabled")).toBe(false);
 
     confirmButton.dispatchEvent(new Event("click", { bubbles: true }));
@@ -183,7 +170,7 @@ describe("renderLifebarFolderInput", () => {
     });
 
     expect(onLoaded).toHaveBeenCalledWith(
-      expect.objectContaining({ fileName: "fight2.def" }),
+      expect.objectContaining({ fileName: "lifebar-b.def" }),
     );
   });
 
@@ -229,19 +216,7 @@ describe("renderLifebarFolderInput", () => {
     expect(status(root).textContent).toContain("assets missing");
   });
 
-  it("distinguishes a drag-and-drop that yielded nothing from an empty picker selection", async () => {
-    const root = document.createElement("div");
-    renderLifebarFolderInput(root, { onLoaded: vi.fn() });
-
-    dispatchDrop(dropZone(root), []);
-    await vi.waitFor(() => {
-      if (status(root).textContent === "") throw new Error("not yet updated");
-    });
-
-    expect(status(root).textContent?.toLowerCase()).toContain("browser");
-  });
-
-  it("recursively gathers files from a dropped folder and auto-loads the sole candidate", async () => {
+  it("auto-loads the fight.def of a folder that also holds font and other .def files", async () => {
     const onLoaded = vi.fn();
     const root = document.createElement("div");
     renderLifebarFolderInput(root, {
@@ -249,16 +224,34 @@ describe("renderLifebarFolderInput", () => {
       fileOptions: { ...defFileOptions("[Files]\nfont1 = font.def") },
     });
 
-    dispatchDrop(dropZone(root), [
-      fakeFileEntry("/pack/fight.def", makeFile("fight.def")),
+    await selectViaPicker(root, [
+      withRelativePath(makeFile("VPHD_Name.def"), "VHD/font/VPHD_Name.def"),
+      withRelativePath(makeFile("fight.def"), "VHD/fight.def"),
+      withRelativePath(makeFile("VPHD_Time.def"), "VHD/font/VPHD_Time.def"),
     ]);
 
-    await vi.waitFor(() => {
-      expect(onLoaded).toHaveBeenCalled();
-    });
     expect(onLoaded).toHaveBeenCalledWith(
       expect.objectContaining({ fileName: "fight.def" }),
     );
+    expect(root.querySelector("wuik-radio-group")).toBeNull();
+  });
+
+  it("puts the drop zone in its error look when the folder could not be loaded, and clears it on reset", async () => {
+    const root = document.createElement("div");
+    renderLifebarFolderInput(root, { onLoaded: vi.fn() });
+
+    await selectViaPicker(root, [
+      withRelativePath(makeFile("font.fnt"), "pack/font.fnt"),
+    ]);
+    expect(dropZone(root).getAttribute("error")).toBe(
+      "This folder could not be loaded.",
+    );
+
+    (
+      root.querySelector("wuik-button[data-action='reset']") as HTMLElement
+    ).click();
+
+    expect(dropZone(root).hasAttribute("error")).toBe(false);
   });
 
   it("resolves and reports the sole sprite sheet found in the same folder", async () => {
@@ -384,7 +377,7 @@ describe("renderLifebarFolderInput", () => {
     resetButton.click();
 
     expect(status(root).textContent).toBe("");
-    expect(root.querySelector('input[type="file"]')).not.toBeNull();
+    expect(resetButton.hidden).toBe(true);
   });
 
   describe("localization", () => {

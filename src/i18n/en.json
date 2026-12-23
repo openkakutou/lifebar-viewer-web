@@ -7,21 +7,38 @@
     "designTokensFailedBody": "The design system's tokens stylesheet didn't load. Try reloading the page; if this keeps happening, please report it."
   },
   "elements": {
-    "heading": "Elements ({{count}})",
+    "heading": "In this lifebar ({{count}})",
     "empty": "This lifebar has no recognized elements.",
     "unnamed": "(unnamed element)",
     "noSpriteLayers": "No sprite layers on this element.",
     "waitingForSheet": "Load a sprite sheet to preview this element's sprites.",
     "unresolvedSprite": "Sprite reference not found in the loaded sheet: {{refs}}",
-    "waitingMessage": "Waiting for a sprite sheet to preview elements.",
+    "waitingMessage": "No sprite sheet loaded: the preview shows only where each element sits.",
     "malformedMixedPrefixing": "Mixes p1./p2. prefixed and unprefixed entries; per-player layout can't be determined.",
-    "malformedOneSidedPrefixing": "Only one player's p1./p2. entries are present; per-player layout can't be determined."
+    "malformedOneSidedPrefixing": "Only one player's p1./p2. entries are present; per-player layout can't be determined.",
+    "viewportLabel": "Lifebar preview, zoom and pan",
+    "statusMalformed": "malformed",
+    "statusNotFound": "sprite not found",
+    "loadingMessage": "Reading the sprite sheet…",
+    "detail": {
+      "select": "Select an element to see what it is made of.",
+      "line": "line {{line}}",
+      "position": "pos {{x}}, {{y}}",
+      "layerMalformed": "Layer {{index}}: sprite reference is not a group, image pair, at offset {{x}}, {{y}}",
+      "layerNoSheet": "Layer {{index}}: sprite {{ref}} (no sprite sheet loaded), at offset {{x}}, {{y}}",
+      "layerNotFound": "Layer {{index}}: sprite {{ref}} not found in the sprite sheet, at offset {{x}}, {{y}}",
+      "layerFound": "Layer {{index}}: sprite {{ref}} ({{width}} × {{height}}) at offset {{x}}, {{y}}"
+    },
+    "noLayersNotice": "Nothing can be drawn: this lifebar's elements name their sprites in a way the viewer does not read yet (for example bg0.spr, mid.spr, front.spr), so only positions and values show."
   },
   "simulation": {
     "playerHeading": "P{{player}}",
     "lifeLabel": "P{{player}} — Life",
     "powerLabel": "P{{player}} — Power",
-    "comboLabel": "Combo"
+    "comboLabel": "Combo",
+    "empty": "This lifebar has no life, power or combo section to try.",
+    "lifeHeading": "Life",
+    "powerHeading": "Power"
   },
   "input": {
     "folderLabel": "Select a lifebar folder (containing its .def-style file, e.g. fight.def)",
@@ -38,8 +55,6 @@
     "success": "Loaded {{fileName}} — {{count}} {{word}} recognized",
     "warningsSuffix": ", {{count}} unrecognized {{word}} skipped",
     "needsSelection": "Found {{count}} possible lifebar files — pick which one to load.",
-    "errorNoFilesDrop": "Couldn't read anything from the dropped folder — your browser may not support folder drag-and-drop here. Try the folder picker button instead.",
-    "errorNoFilesPicker": "This folder is empty — pick a folder that contains the lifebar's .def-style file.",
     "errorNoCandidate": "No .def-style lifebar file found in this folder — expected one like fight.def.",
     "errorReadFile": "Could not read {{fileName}}: {{message}}",
     "errorParseFile": "Could not parse {{fileName}}: {{message}}",
@@ -48,6 +63,45 @@
     "spriteMultipleFound": "Multiple sprite sheets found ({{count}}) — not resolved.",
     "spriteReadError": "Could not read sprite sheet {{fileName}}: {{message}}.",
     "spriteSetupError": "The lifebar WASM build isn't available ({{message}}). Run \"npm run wasm:download:lifebar -- <version>\" to fetch it.",
-    "spriteParseError": "Could not parse sprite sheet {{fileName}}: {{message}}."
+    "spriteParseError": "Could not parse sprite sheet {{fileName}}: {{message}}.",
+    "errorNoFiles": "This folder is empty — pick a folder that contains the lifebar's .def-style file.",
+    "errorShort": "This folder could not be loaded."
+  },
+  "shell": {
+    "section": {
+      "preview": "Preview",
+      "elements": "Elements",
+      "files": "Files"
+    },
+    "help": {
+      "preview": "The lifebar as its sprites place it. Move a value and the preview follows at once.",
+      "elements": "Every part of the lifebar the viewer recognized. Select one to see what it is made of and where it sits in the preview.",
+      "files": "The lifebar file, its sprite sheet and the sections the viewer read or skipped."
+    },
+    "openLifebar": "Open another lifebar…",
+    "openDialog": {
+      "heading": "Open another lifebar"
+    }
+  },
+  "preview": {
+    "valuesHeading": "Values to try",
+    "outlines": "Outline elements"
+  },
+  "launchScreen": {
+    "intro": "See a MUGEN or Ikemen GO lifebar the way a match shows it, try its life, power and combo values, and check what it is made of.",
+    "features": {
+      "preview": "see the lifebar as its sprites place it and move its life, power and combo values.",
+      "elements": "list every part the viewer recognized, with its position and sprite layers.",
+      "files": "check the lifebar file, its sprite sheet and the sections that were skipped."
+    }
+  },
+  "files": {
+    "filesHeading": "Files",
+    "lifebarFile": "Lifebar file",
+    "spriteSheet": "Sprite sheet",
+    "spriteLoading": "Reading the sprite sheet…",
+    "recognizedHeading": "Recognized sections ({{count}})",
+    "skippedHeading": "Skipped sections ({{count}})",
+    "skippedHint": "The viewer does not draw these sections, so they are left out of the preview."
   }
 }

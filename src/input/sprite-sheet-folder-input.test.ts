@@ -117,6 +117,64 @@ describe("loadSpriteSheetFromFolderFiles", () => {
     expect(result.status).toBe("success");
   });
 
+  it("resolves a sheet declared with a sub-folder path, matching it against the folder-relative path — the real 'MFJ2' pack shape (sff = sff/fight.sff)", async () => {
+    const main = entry("MFJ2/sff/fight.sff");
+    const effects = entry("MFJ2/sff/fightfx.sff");
+    const spriteGroups = [{ index: 0, sprites: [] }];
+
+    const result = await loadSpriteSheetFromFolderFiles(
+      [effects, main],
+      documentDeclaringSff("sff/fight.sff"),
+      {
+        readFileBytes: async (file) => {
+          expect(file.name).toBe("fight.sff");
+          return new Uint8Array([1, 2, 3]);
+        },
+        loadSpriteSheet: async () => ({ ok: true, spriteGroups }),
+      },
+    );
+
+    expect(result.status).toBe("success");
+  });
+
+  it("reads a Windows-style declared path with backslashes", async () => {
+    const main = entry("pack/sff/fight.sff");
+    const effects = entry("pack/sff/fightfx.sff");
+
+    const result = await loadSpriteSheetFromFolderFiles(
+      [effects, main],
+      documentDeclaringSff("sff\\fight.sff"),
+      {
+        readFileBytes: async () => new Uint8Array([1]),
+        loadSpriteSheet: async () => ({ ok: true, spriteGroups: [] }),
+      },
+    );
+
+    expect(result).toMatchObject({
+      status: "success",
+      relativePath: "pack/sff/fight.sff",
+    });
+  });
+
+  it("tells two sheets of the same name apart by the folder the lifebar declares", async () => {
+    const a = entry("pack/a/fight.sff");
+    const b = entry("pack/b/fight.sff");
+
+    const result = await loadSpriteSheetFromFolderFiles(
+      [a, b],
+      documentDeclaringSff("b/fight.sff"),
+      {
+        readFileBytes: async () => new Uint8Array([1]),
+        loadSpriteSheet: async () => ({ ok: true, spriteGroups: [] }),
+      },
+    );
+
+    expect(result).toMatchObject({
+      status: "success",
+      relativePath: "pack/b/fight.sff",
+    });
+  });
+
   it("reads and loads the sole candidate on success", async () => {
     const sheet = entry("pack/p1.sff");
     const spriteGroups = [{ index: 0, sprites: [] }];

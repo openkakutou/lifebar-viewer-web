@@ -1,82 +1,171 @@
 /*
- * App-level typography for the root frame's toolbar title. Every value is
- * a `web-ui-kit` design token — nothing hardcoded — so this stays correct
- * across both themes with no maintenance here (see backlog item 001,
- * .vibe/decisions/001-web-ui-kit-scaffold-adoption-and-token-failure-detection.md).
+ * Layout and hierarchy of the whole app. Every visual value is a
+ * `web-ui-kit` design token (`--wuik-*`) -- nothing hardcoded, so both
+ * themes stay correct with no maintenance here (see backlog item 013,
+ * .ux/decisions/001-lifebar-viewer-structure.md). The one literal width is
+ * the 640px breakpoint of the kit's own `<wuik-app-shell>`: a media query
+ * cannot read a custom property, and the section list must turn horizontal
+ * at exactly the width the shell restacks (see `NARROW_VIEWPORT_QUERY` in
+ * `shell/workspace-shell.ts`).
+ *
+ * Height chain for "no page-level scroll": every ancestor from `html`/`body`
+ * down to the workspace shell's own nav has a *definite* height (not just
+ * `min-height`, which lets a box grow past its parent and bring back
+ * whole-page scroll), so `overflow: auto` further down has something
+ * bounded to clip against. `100dvh` (not `100vh`) on `body` so a mobile
+ * browser's address-bar resize can't bring page scroll back either.
  *
  * The `.design-tokens-error` fallback deliberately has NO rules here: it
- * renders exactly when this stylesheet itself failed to load, so it must
+ * renders exactly when this stylesheet's tokens failed to load, so it must
  * stay visible using only the browser's own default styling.
  */
 
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--wuik-color-bg);
+  color: var(--wuik-color-text);
+  font-family: var(--wuik-font-family-base);
+  font-size: var(--wuik-font-size-base);
+  line-height: var(--wuik-line-height-base);
+}
+
+#app {
+  height: 100%;
+}
+
+/* Overrides the kit's own `min-height: 100%` with a definite height,
+   closing the height chain above. */
+wuik-app-shell {
+  height: 100%;
+}
+
 .app-title {
-  font-size: var(--wuik-font-size-lg);
+  font-size: var(--wuik-font-size-md);
   font-weight: var(--wuik-font-weight-bold);
+  line-height: var(--wuik-line-height-tight);
+  white-space: nowrap;
+}
+
+.app-version {
+  font-size: var(--wuik-font-size-sm);
+  color: var(--wuik-color-text-muted);
 }
 
 /*
- * Locale switcher (backlog item 008) -- `<wuik-toolbar>` is already a flex
- * row with a gap (its own :host styling), so the switcher just needs to
- * sit at the far end and never get squeezed by the title; the toolbar's
- * own `overflow-x: auto` already handles a viewport too narrow for both.
+ * Launch screen: full frame, one centred column. The card's auto margins
+ * centre it when it fits and let the frame scroll (instead of clipping the
+ * top) when it does not. The language switcher sits in the top-right corner.
  */
-.locale-switcher {
-  flex-shrink: 0;
-  margin-left: auto;
+.launch-screen {
+  position: relative;
+  display: flex;
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--wuik-space-4);
+  box-sizing: border-box;
+}
+
+.launch-screen__locale {
+  position: absolute;
+  top: var(--wuik-space-3);
+  right: var(--wuik-space-3);
+}
+
+.launch-screen__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-5);
+  width: 100%;
+  max-width: 36rem;
+  margin: auto;
+  padding-top: var(--wuik-space-5);
+}
+
+.launch-screen__title {
+  margin: 0;
+  font-size: var(--wuik-font-size-xl);
+  font-weight: var(--wuik-font-weight-bold);
+  line-height: var(--wuik-line-height-tight);
+}
+
+.launch-screen__intro {
+  margin: var(--wuik-space-2) 0 0;
+  font-size: var(--wuik-font-size-md);
+  color: var(--wuik-color-text-muted);
+}
+
+.launch-screen__features {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--wuik-color-text-muted);
+}
+
+.launch-screen__feature strong {
+  color: var(--wuik-color-text);
+  font-weight: var(--wuik-font-weight-medium);
 }
 
 /*
- * Lifebar folder input (backlog item 002) — folder selection is the only
- * input path, see
- * .vibe/decisions/002-folder-only-input-and-warn-on-unrecognized-sections.md.
- * Error text uses `--wuik-color-text`, not `--wuik-color-error` — mirrors
- * the org-wide convention (`web-ui-kit`'s own
- * .vibe/decisions/009-error-text-uses-text-token-not-danger.md); the
- * invalid state still signals non-verbally via a danger-colored border.
+ * Folder input (backlog item 002): a folder drop zone, then -- only when the
+ * folder holds several `.def` files and none is the `fight.def` -- the
+ * choice of which one is the lifebar. Same widget on the launch screen and
+ * in the "Open another lifebar" dialog.
  */
 .lifebar-folder-input {
   display: flex;
   flex-direction: column;
-  gap: var(--wuik-space-4);
-  padding: var(--wuik-space-4);
-}
-
-.lifebar-folder-input__dropzone {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--wuik-space-2);
-  padding: var(--wuik-space-4);
-  border: 2px dashed var(--wuik-color-border);
-  border-radius: var(--wuik-space-2);
-}
-
-.lifebar-folder-input__dropzone--dragging {
-  border-color: var(--wuik-color-primary);
-  background-color: var(--wuik-color-surface);
-}
-
-.lifebar-folder-input__dropzone--loading {
-  opacity: 0.6;
+  gap: var(--wuik-space-3);
 }
 
 .lifebar-folder-input__label {
+  display: block;
+  color: var(--wuik-color-text);
   font-weight: var(--wuik-font-weight-medium);
 }
 
 .lifebar-folder-input__hint {
-  margin: 0;
+  display: block;
+  margin-top: var(--wuik-space-1);
   font-size: var(--wuik-font-size-sm);
-  color: var(--wuik-color-text-muted);
 }
 
 .lifebar-folder-input__selection {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--wuik-space-2);
+  gap: var(--wuik-space-3);
+  padding: var(--wuik-space-4);
+  background: var(--wuik-color-surface);
+  border: var(--wuik-border-width) solid var(--wuik-color-border);
+  border-radius: var(--wuik-radius-card);
 }
 
+.lifebar-folder-input__selection[hidden] {
+  display: none;
+}
+
+.lifebar-folder-input__selection p {
+  margin: 0;
+}
+
+/*
+ * Error text uses `--wuik-color-text`, not `--wuik-color-error` -- the
+ * org-wide convention (`web-ui-kit`'s own
+ * .vibe/decisions/009-error-text-uses-text-token-not-danger.md); the invalid
+ * state still signals non-verbally via the drop zone's error look and a
+ * danger-coloured left border.
+ */
 .lifebar-folder-input__status {
   min-height: 1.2em;
   font-size: var(--wuik-font-size-sm);
@@ -94,53 +183,200 @@
 }
 
 /*
- * Elements panel + preview renderer (backlog item 004) -- a list of
- * recognized elements next to a fixed-size canvas preview, with a
- * per-element overlay for selection highlighting and unresolved/no-sprite
- * state (see .vibe/decisions/004).
+ * Toolbar: brand and lifebar name on the left, actions on the right. The
+ * row wraps (instead of the toolbar scrolling sideways) when the actions no
+ * longer fit beside the name, e.g. at 390px.
+ */
+.workspace-shell__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wuik-space-2) var(--wuik-space-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.workspace-shell__brand {
+  display: flex;
+  align-items: baseline;
+  gap: var(--wuik-space-2);
+}
+
+.workspace-shell__lifebar-name {
+  flex: 1 1 8rem;
+  min-width: 0;
+  padding-left: var(--wuik-space-3);
+  border-left: var(--wuik-border-width) solid var(--wuik-color-border);
+  overflow: hidden;
+  font-size: var(--wuik-font-size-md);
+  font-weight: var(--wuik-font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-shell__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wuik-space-2);
+  margin-left: auto;
+}
+
+.workspace-shell__actions wuik-button {
+  white-space: nowrap;
+}
+
+/*
+ * The whole vertical `<wuik-tabs>` unit (tab-list strip + every
+ * `<wuik-tab-panel>` section) is composed as one piece and laid out as
+ * [narrow tab-list column | wide content column] via CSS Grid applied to the
+ * component's own host element -- it has no supported way to split list from
+ * content across `<wuik-app-shell>`'s sidebar/main slots. Below 640px the
+ * shell turns the list horizontal (`orientation` attribute), and this grid
+ * stacks it over the content.
+ */
+.workspace-shell__nav {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 640px) {
+  .workspace-shell__nav {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .app-version {
+    display: none;
+  }
+}
+
+/*
+ * `<wuik-tab-panel>` has no shadow root of its own (plain light DOM), so its
+ * content area can be bounded and made to scroll internally from here. The
+ * `display: block` only applies `:not([hidden])`: `<wuik-tabs>` hides every
+ * non-active panel via the plain `hidden` attribute, and an unconditional
+ * `display: block` would win the cascade over the browser's own
+ * `[hidden] { display: none }` and show every section stacked at once.
+ */
+.workspace-shell__section:not([hidden]) {
+  display: block;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/*
+ * Every section is one column: its `<wuik-section-header>`, then its body,
+ * which takes the remaining height. Below the minimum height, or on a narrow
+ * viewport, the section scrolls instead of squeezing the body.
+ */
+.workspace-shell__section-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-3);
+  height: 100%;
+  min-height: 30rem;
+  padding: var(--wuik-space-4) var(--wuik-space-5);
+  box-sizing: border-box;
+}
+
+.workspace-shell__section-body {
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 640px) {
+  .workspace-shell__section-content {
+    height: auto;
+    min-height: 100%;
+    padding: var(--wuik-space-3);
+  }
+}
+
+/* "Open another lifebar" dialog: a fixed width so it does not resize between
+   the widget's states or between languages. */
+.workspace-shell__open-dialog .lifebar-folder-input {
+  width: min(36rem, 100%);
+}
+
+/*
+ * Preview section: the stage takes every pixel it can and the values to try
+ * sit in a fixed column beside it. On a narrow viewport they stack, the
+ * stage keeping the preview's 4:3 shape.
+ */
+.preview-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: var(--wuik-space-3);
+  height: 100%;
+  min-height: 0;
+}
+
+.preview-layout__stage,
+.preview-layout__values,
+.elements-layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.preview-layout__stage-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.preview-layout__values-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+  .preview-layout {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .preview-layout__stage {
+    aspect-ratio: 4 / 3;
+  }
+}
+
+/*
+ * The preview stage: a zoom-and-pan viewport that fits the whole preview,
+ * wrapping the fixed-size canvas and the per-element overlays (see
+ * .vibe/decisions/004 for why selection is an overlay, not a canvas
+ * redraw).
  */
 .elements-panel {
-  padding: var(--wuik-space-4);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--wuik-space-2);
+  min-height: 0;
 }
 
 .elements-panel__empty {
   color: var(--wuik-color-text-muted);
 }
 
-.elements-panel__body {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--wuik-space-4);
-  align-items: flex-start;
-}
-
-.elements-panel__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wuik-space-1);
-  min-width: 12ch;
-}
-
-.elements-panel__item {
-  text-align: left;
-  padding: var(--wuik-space-1) var(--wuik-space-2);
-  background: none;
-  border: 1px solid var(--wuik-color-border);
-  border-radius: var(--wuik-space-1);
-  color: var(--wuik-color-text);
-  cursor: pointer;
-}
-
-.elements-panel__item.is-selected {
-  border-color: var(--wuik-color-primary);
-  background-color: var(--wuik-color-surface);
+.elements-panel__viewport {
+  flex: 1;
+  min-height: 0;
+  border: var(--wuik-border-width) solid var(--wuik-color-border);
+  border-radius: var(--wuik-radius-card);
+  background-color: var(--wuik-color-bg);
 }
 
 .elements-panel__preview {
   position: relative;
-  max-width: 100%;
-  overflow: auto;
-  border: 1px solid var(--wuik-color-border);
   background-color: var(--wuik-color-bg);
 }
 
@@ -179,44 +415,33 @@
   border: 4px double var(--wuik-color-error);
 }
 
+/* With "Outline elements" off, only the selected element's outline shows. */
+.elements-panel__preview--quiet .elements-panel__overlay:not(.is-selected) {
+  border-color: transparent;
+  pointer-events: none;
+}
+
 .elements-panel__overlay.is-selected {
   border: 2px solid var(--wuik-color-primary);
 }
 
-/*
- * A banner, not a full-cover overlay: element overlays stay visible (and
- * clickable) underneath it, since AC2's "selecting highlights it" must
- * keep working while a sheet hasn't loaded yet -- see .vibe/decisions/004.
- */
-.elements-panel__waiting-message {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+/* A message above the viewport, not over the preview: element outlines stay
+   visible (and clickable) while the sheet is missing. */
+.elements-panel__waiting-message,
+.elements-panel__notice {
   margin: 0;
-  padding: var(--wuik-space-2) var(--wuik-space-3);
-  text-align: center;
   color: var(--wuik-color-text-muted);
-  background-color: var(--wuik-color-surface);
-  border-bottom: 1px solid var(--wuik-color-border);
-  pointer-events: none;
+  font-size: var(--wuik-font-size-sm);
 }
 
 /*
- * Live value simulation (backlog item 005). The simulated-value overlay
- * deliberately never reuses `--wuik-color-primary` (selection) or
- * `--wuik-color-error` (unresolved reference) -- `--wuik-color-warning`
- * plus a diagonal-stripe pattern is the cue, so it reads as "diagnostic
- * overlay" regardless of what hue the sprite underneath happens to be, and
- * survives being visible at the same time as a selection highlight. See
- * .vibe/decisions/005-simulation-values-shown-as-diagnostic-overlay-not-authentic-rendering.md.
+ * Values to try (backlog item 005): one slider per value the lifebar
+ * defines, grouped by player, in the column beside the stage.
  */
-
 .simulation-controls {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--wuik-space-4);
-  padding: var(--wuik-space-3) var(--wuik-space-4);
 }
 
 .simulation-controls__group {
@@ -233,24 +458,28 @@
 
 .simulation-controls__row {
   display: flex;
-  align-items: center;
-  gap: var(--wuik-space-2);
+  flex-direction: column;
+  gap: var(--wuik-space-1);
 }
 
 .simulation-controls__label {
-  min-width: 8em;
   font-size: var(--wuik-font-size-sm);
 }
 
-.simulation-controls__row wuik-slider {
-  flex: 1;
-  min-width: 8em;
+.simulation-controls__empty {
+  margin: 0;
+  color: var(--wuik-color-text-muted);
 }
 
-.simulation-controls__row input[type="number"] {
-  width: 4.5em;
-}
-
+/*
+ * The simulated-value overlay deliberately never reuses
+ * `--wuik-color-primary` (selection) or `--wuik-color-error` (unresolved
+ * reference) -- `--wuik-color-warning` plus a diagonal-stripe pattern is the
+ * cue, so it reads as "diagnostic overlay" regardless of what hue the sprite
+ * underneath happens to be, and survives being visible at the same time as a
+ * selection highlight. See
+ * .vibe/decisions/005-simulation-values-shown-as-diagnostic-overlay-not-authentic-rendering.md.
+ */
 .simulation-overlay {
   position: absolute;
   box-sizing: border-box;
@@ -296,4 +525,158 @@
   color: var(--wuik-color-text);
   background-color: var(--wuik-color-warning);
   border-radius: var(--wuik-space-1);
+}
+
+/*
+ * Elements section: the list on the left (scrolling inside itself), the
+ * selected element's detail on the right. On a narrow viewport they stack.
+ */
+.workspace-shell__section-body--elements {
+  display: flex;
+  flex-direction: column;
+}
+
+.elements-layout {
+  flex: 1;
+}
+
+.elements-layout__body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(12rem, 22rem) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: var(--wuik-space-5);
+  row-gap: var(--wuik-space-2);
+  min-height: 0;
+  height: 100%;
+}
+
+.elements-panel__heading {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+  font-size: var(--wuik-font-size-sm);
+  font-weight: var(--wuik-font-weight-medium);
+  color: var(--wuik-color-text-muted);
+}
+
+.elements-panel__list {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.elements-panel__detail {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.elements-panel__item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.element-detail__name {
+  margin: 0 0 var(--wuik-space-2);
+  font-size: var(--wuik-font-size-lg);
+  overflow-wrap: anywhere;
+}
+
+.element-detail__hint {
+  margin: 0;
+  color: var(--wuik-color-text-muted);
+}
+
+.element-detail__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wuik-space-2);
+  margin-bottom: var(--wuik-space-3);
+}
+
+.element-detail__layers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-2);
+  margin: 0;
+  padding-left: var(--wuik-space-4);
+}
+
+@media (max-width: 640px) {
+  .elements-layout__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    align-content: start;
+    height: auto;
+  }
+
+  .elements-panel__heading,
+  .elements-panel__list,
+  .elements-panel__detail {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .elements-panel__list {
+    max-height: 16rem;
+  }
+}
+
+/*
+ * Files section: three stacked panels, the section scrolling as a whole
+ * when they do not fit.
+ */
+.files-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-3);
+}
+
+.files-section__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-2);
+}
+
+.files-section__fact {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+  gap: var(--wuik-space-3);
+}
+
+.files-section__fact-name {
+  color: var(--wuik-color-text-muted);
+}
+
+.files-section__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wuik-space-2);
+}
+
+.files-section__hint {
+  margin: 0;
+  color: var(--wuik-color-text-muted);
+}
+
+.files-section__skipped {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 640px) {
+  .files-section__fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--wuik-space-1);
+  }
 }

@@ -54,9 +54,9 @@ describe("t / initAppI18n / onLocaleChange", () => {
     setNavigatorLanguage("fr-FR");
     await initAppI18n();
 
-    expect(t("elements.heading", "Elements ({{count}})", { count: "3" })).toBe(
-      "Éléments (3)",
-    );
+    expect(
+      t("elements.heading", "In this lifebar ({{count}})", { count: "3" }),
+    ).toBe("Dans cette barre de vie (3)");
   });
 
   it("falls back to the given default value, interpolated, for a key missing from every catalog", async () => {

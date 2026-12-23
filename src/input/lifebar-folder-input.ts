@@ -17,10 +17,40 @@ export type CandidateResolution =
   | { status: "success"; entry: GatheredFile }
   | { status: "needs-selection"; candidates: GatheredFile[] };
 
+function isFightDef(candidate: GatheredFile): boolean {
+  return candidate.file.name.toLowerCase() === "fight.def";
+}
+
+function folderDepth(candidate: GatheredFile): number {
+  return candidate.relativePath.split("/").length;
+}
+
+/**
+ * The lifebar of a folder that holds several `.def` files (fonts, a
+ * character select screen, ...): the one `fight.def`, the name both MUGEN
+ * and Ikemen GO give it, nearest the top of the folder. `null` when there is
+ * none, or when two share the nearest level.
+ */
+function findNearestFightDef(
+  candidates: readonly GatheredFile[],
+): GatheredFile | null {
+  const fightDefs = candidates.filter(isFightDef);
+  if (fightDefs.length === 0) {
+    return null;
+  }
+  const nearestDepth = Math.min(...fightDefs.map(folderDepth));
+  const nearest = fightDefs.filter((f) => folderDepth(f) === nearestDepth);
+  if (nearest.length !== 1) {
+    return null;
+  }
+  return nearest[0];
+}
+
 /**
  * Decides what to do with the files gathered from a folder selection: none
- * gathered at all, none matching the `.def` heuristic, exactly one match
- * (auto-load), or several (the caller must ask the user to pick one).
+ * gathered at all, none matching the `.def` heuristic, exactly one match or
+ * one `fight.def` nearer the top than any other (auto-load), or several (the
+ * caller must ask the user to pick one, the `fight.def` files listed first).
  */
 export function resolveCandidates(
   files: readonly GatheredFile[],
@@ -35,7 +65,15 @@ export function resolveCandidates(
   if (candidates.length === 1) {
     return { status: "success", entry: candidates[0] };
   }
-  return { status: "needs-selection", candidates };
+  const fightDef = findNearestFightDef(candidates);
+  if (fightDef !== null) {
+    return { status: "success", entry: fightDef };
+  }
+  const others = candidates.filter((c) => !isFightDef(c));
+  return {
+    status: "needs-selection",
+    candidates: [...candidates.filter(isFightDef), ...others],
+  };
 }
 
 export type LifebarFolderInputResult =

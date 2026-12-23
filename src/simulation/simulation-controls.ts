@@ -1,18 +1,12 @@
-// Live value simulation controls (backlog item 005): a slider paired with
-// a numeric input for each simulatable section the loaded lifebar actually
-// defines, grouped by player. A slider alone can't hit a precise
-// diagnostic value and fails keyboard-only operability, so every slot gets
-// both, kept in sync — see plan consultation notes in
-// .vibe/decisions/005-simulation-values-shown-as-diagnostic-overlay-not-authentic-rendering.md.
-//
-// The slider itself is `web-ui-kit`'s `<wuik-slider>` (org-wide UX audit,
-// backlog item 012) instead of a bare native `<input type="range">`, so it
-// picks up the shared design tokens automatically. Its min/max/step/value
-// are set as attributes (not the native `<input>` IDL properties, which
-// this component doesn't expose), and it is driven through its documented
-// `wuik-input` event rather than a native "input" listener — the numeric
-// input pairing stays a plain native `<input type="number">`, since this
-// kit has no equivalent component for it yet.
+// Live value simulation controls (backlog item 005): a `<wuik-slider>` for
+// each simulatable section the loaded lifebar actually defines, grouped by
+// player. The slider is the only control of a value: it is a native range
+// underneath (arrow keys step by 1, Home and End jump to the ends) and shows
+// its own value, so a separate number field would only repeat it. Its
+// min/max/step/value are set as attributes (not the native `<input>` IDL
+// properties, which this component doesn't expose), and it is driven through
+// its documented `wuik-input` event rather than a native "input" listener.
+// See .ux/decisions/001-lifebar-viewer-structure.md.
 import { t } from "../i18n/i18n.ts";
 import type { LifebarDocument } from "../lifebar/document.ts";
 import {
@@ -60,33 +54,61 @@ export function renderSimulationControls(
   if (document_ === null) return;
 
   const slots = detectSimulatableSlots(document_);
-  if (slots.length === 0) return;
+  if (slots.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "simulation-controls__empty";
+    empty.textContent = t(
+      "simulation.empty",
+      "This lifebar has no life, power or combo section to try.",
+    );
+    root.appendChild(empty);
+    return;
+  }
 
   const container = document.createElement("div");
   container.className = "simulation-controls";
 
-  let currentPlayer: 1 | 2 | null | "__unset__" = "__unset__";
-  let group: HTMLElement = container;
-
+  // One group per kind of value (life, power, combo), in the order each kind
+  // first appears, so both players' values of a kind sit together.
+  const groups = new Map<SimulatableSlot["kind"], HTMLElement>();
   for (const slot of slots) {
-    if (slot.player !== currentPlayer) {
-      currentPlayer = slot.player;
-      group = document.createElement("div");
-      group.className = "simulation-controls__group";
-      if (slot.player !== null) {
-        const heading = document.createElement("h4");
-        heading.textContent = t("simulation.playerHeading", `P${slot.player}`, {
-          player: String(slot.player),
-        });
-        group.appendChild(heading);
-      }
+    let group = groups.get(slot.kind);
+    if (group === undefined) {
+      group = buildGroup(slot.kind);
+      groups.set(slot.kind, group);
       container.appendChild(group);
     }
-
     group.appendChild(buildSlotRow(slot, values[slot.key], onChange));
   }
 
   root.appendChild(container);
+}
+
+function buildGroup(kind: SimulatableSlot["kind"]): HTMLElement {
+  const group = document.createElement("div");
+  group.className = "simulation-controls__group";
+  // The combo has one row, named by its own label: a heading would repeat it.
+  if (kind === "life") {
+    const heading = document.createElement("h4");
+    heading.textContent = t("simulation.lifeHeading", "Life");
+    group.appendChild(heading);
+  }
+  if (kind === "power") {
+    const heading = document.createElement("h4");
+    heading.textContent = t("simulation.powerHeading", "Power");
+    group.appendChild(heading);
+  }
+  return group;
+}
+
+/** The short label of a row: its player, or "Combo" for the one value no player owns. */
+function rowLabel(slot: SimulatableSlot): string {
+  if (slot.player === null) {
+    return t("simulation.comboLabel", slot.label);
+  }
+  return t("simulation.playerHeading", `P${slot.player}`, {
+    player: String(slot.player),
+  });
 }
 
 function buildSlotRow(
@@ -103,9 +125,9 @@ function buildSlotRow(
   const row = document.createElement("div");
   row.className = "simulation-controls__row";
 
-  const label = document.createElement("label");
+  const label = document.createElement("span");
   label.className = "simulation-controls__label";
-  label.textContent = slotLabel(slot);
+  label.textContent = rowLabel(slot);
   row.appendChild(label);
 
   const range = document.createElement("wuik-slider");
@@ -117,26 +139,12 @@ function buildSlotRow(
   range.dataset.slotKey = slot.key;
   row.appendChild(range);
 
-  const number = document.createElement("input");
-  number.type = "number";
-  number.min = String(min);
-  number.max = String(max);
-  number.step = "1";
-  number.value = String(startValue);
-  number.dataset.slotKey = slot.key;
-  row.appendChild(number);
-
-  function commit(raw: number): void {
+  range.addEventListener("wuik-input", (event) => {
+    const raw = Number((event as CustomEvent<{ value: number }>).detail.value);
     const clamped = clampSimulatedValue(slot.kind, raw);
     range.setAttribute("value", String(clamped));
-    number.value = String(clamped);
     onChange(slot.key, clamped);
-  }
-
-  range.addEventListener("wuik-input", (event) =>
-    commit(Number((event as CustomEvent<{ value: number }>).detail.value)),
-  );
-  number.addEventListener("input", () => commit(Number(number.value)));
+  });
 
   return row;
 }

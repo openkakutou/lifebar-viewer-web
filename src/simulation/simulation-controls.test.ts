@@ -30,27 +30,29 @@ describe("renderSimulationControls", () => {
     expect(root.children.length).toBe(0);
   });
 
-  it("renders nothing when the loaded document has no simulatable sections", () => {
+  it("says there is nothing to try when the loaded document has no simulatable sections", () => {
     const root = document.createElement("div");
     const document_ = doc(["P1 Face"]);
     renderSimulationControls(root, document_, valuesFor(document_), () => {});
-    expect(root.children.length).toBe(0);
+    expect(root.querySelector("wuik-slider")).toBeNull();
+    expect(root.querySelector(".simulation-controls__empty")?.textContent).toBe(
+      "This lifebar has no life, power or combo section to try.",
+    );
   });
 
-  it("renders only the controls for sections the document actually has, grouped by player", () => {
+  it("renders only the controls for sections the document actually has", () => {
     const root = document.createElement("div");
     const document_ = doc(["P1 Life Bar", "P2 Power Bar", "Combo Display"]);
 
     renderSimulationControls(root, document_, valuesFor(document_), () => {});
 
-    expect(root.textContent).toContain("P1 — Life");
-    expect(root.textContent).toContain("P2 — Power");
-    expect(root.textContent).toContain("Combo");
-    expect(root.textContent).not.toContain("P1 — Power");
-    expect(root.textContent).not.toContain("P2 — Life");
+    const names = Array.from(root.querySelectorAll("wuik-slider")).map(
+      (slider) => slider.getAttribute("label"),
+    );
+    expect(names).toEqual(["P1 — Life", "P2 — Power", "Combo"]);
   });
 
-  it("pre-fills each slider and numeric input from the given values", () => {
+  it("pre-fills each slider from the given values", () => {
     const root = document.createElement("div");
     const document_ = doc(["P1 Life Bar"]);
     const values = { "life-0": 42 };
@@ -58,14 +60,10 @@ describe("renderSimulationControls", () => {
     renderSimulationControls(root, document_, values, () => {});
 
     const range = root.querySelector('wuik-slider[data-slot-key="life-0"]');
-    const number = root.querySelector<HTMLInputElement>(
-      '[data-slot-key="life-0"][type="number"]',
-    );
     expect(range?.getAttribute("value")).toBe("42");
-    expect(number?.value).toBe("42");
   });
 
-  it("moving the slider calls onChange with the clamped value, live (on wuik-input, not just wuik-change)", () => {
+  it("moving the slider calls onChange with the value, live (on wuik-input, not just wuik-change)", () => {
     const root = document.createElement("div");
     const document_ = doc(["P1 Life Bar"]);
     const onChange = vi.fn();
@@ -81,39 +79,89 @@ describe("renderSimulationControls", () => {
     expect(onChange).toHaveBeenCalledWith("life-0", 30);
   });
 
-  it("typing an out-of-range value into the numeric input clamps before calling onChange", () => {
+  it("clamps a value outside the range before calling onChange", () => {
     const root = document.createElement("div");
     const document_ = doc(["P1 Life Bar"]);
     const onChange = vi.fn();
 
     renderSimulationControls(root, document_, valuesFor(document_), onChange);
 
-    const number = root.querySelector<HTMLInputElement>(
-      '[data-slot-key="life-0"][type="number"]',
+    const range = root.querySelector('wuik-slider[data-slot-key="life-0"]');
+    if (!range) throw new Error("no slider");
+    range.dispatchEvent(
+      new CustomEvent("wuik-input", { detail: { value: 150 } }),
     );
-    if (!number) throw new Error("no number input");
-    number.value = "150";
-    number.dispatchEvent(new Event("input"));
 
     expect(onChange).toHaveBeenCalledWith("life-0", 100);
-    expect(number.value).toBe("100");
+    expect(range.getAttribute("value")).toBe("100");
   });
 
-  it("clamps an unparseable numeric entry to the range minimum", () => {
+  it("clamps an unparseable slider value to the range minimum", () => {
     const root = document.createElement("div");
     const document_ = doc(["Combo Display"]);
     const onChange = vi.fn();
 
     renderSimulationControls(root, document_, valuesFor(document_), onChange);
 
-    const number = root.querySelector<HTMLInputElement>(
-      '[data-slot-key="combo-0"][type="number"]',
+    const range = root.querySelector('wuik-slider[data-slot-key="combo-0"]');
+    if (!range) throw new Error("no slider");
+    range.dispatchEvent(
+      new CustomEvent("wuik-input", { detail: { value: "not a number" } }),
     );
-    if (!number) throw new Error("no number input");
-    number.value = "";
-    number.dispatchEvent(new Event("input"));
 
     expect(onChange).toHaveBeenCalledWith("combo-0", 0);
+  });
+
+  it("uses no native input: the slider is the only control of a value", () => {
+    const root = document.createElement("div");
+    const document_ = doc(["P1 Life Bar", "Combo Display"]);
+
+    renderSimulationControls(root, document_, valuesFor(document_), () => {});
+
+    expect(root.querySelector("input")).toBeNull();
+    expect(root.querySelectorAll("wuik-slider")).toHaveLength(2);
+  });
+
+  it("shows a row's player as its visible label and names the value fully for assistive technology", () => {
+    const root = document.createElement("div");
+    const document_ = doc(["P2 Power Bar"]);
+
+    renderSimulationControls(root, document_, valuesFor(document_), () => {});
+
+    expect(root.querySelector(".simulation-controls__label")?.textContent).toBe(
+      "P2",
+    );
+    expect(root.querySelector("wuik-slider")?.getAttribute("label")).toBe(
+      "P2 — Power",
+    );
+  });
+
+  it("groups the players' values by kind, one heading per kind, so P1 and P2 sit together", () => {
+    const root = document.createElement("div");
+    // The file order of a real Ikemen GO lifebar: both lives, then both powers.
+    const document_ = doc([
+      "P1 Life Bar",
+      "P2 Life Bar",
+      "P1 Power Bar",
+      "P2 Power Bar",
+      "Combo Display",
+    ]);
+
+    renderSimulationControls(root, document_, valuesFor(document_), () => {});
+
+    const groups = Array.from(
+      root.querySelectorAll(".simulation-controls__group"),
+    ).map((group) => [
+      group.querySelector("h4")?.textContent ?? null,
+      Array.from(group.querySelectorAll(".simulation-controls__label")).map(
+        (label) => label.textContent,
+      ),
+    ]);
+    expect(groups).toEqual([
+      ["Life", ["P1", "P2"]],
+      ["Power", ["P1", "P2"]],
+      [null, ["Combo"]],
+    ]);
   });
 
   it("sets the combo slider's max to 50, not an unbounded range", () => {
@@ -135,8 +183,10 @@ describe("renderSimulationControls", () => {
 
       renderSimulationControls(root, document_, valuesFor(document_), () => {});
 
-      expect(root.querySelector("h4")?.textContent).toBe("P1");
-      expect(root.textContent).toContain("P1 — Vie");
+      expect(root.querySelector("h4")?.textContent).toBe("Vie");
+      expect(root.querySelector("wuik-slider")?.getAttribute("label")).toBe(
+        "P1 — Vie",
+      );
     } finally {
       await instance.changeLanguage("en");
     }

@@ -10,17 +10,23 @@
 // one generic placeholder.
 import { t } from "../i18n/i18n.ts";
 import type { LifebarDocument } from "../lifebar/document.ts";
-import { detectSimulatableSlots } from "../simulation/simulated-values.ts";
+import {
+  type SimulatableSlot,
+  detectSimulatableSlots,
+} from "../simulation/simulated-values.ts";
 import { renderSimulationOverlay } from "../simulation/simulation-overlay.ts";
+import { createViewportFit } from "../viewer/viewport-fit.ts";
 import {
   type LifebarBridgeOptions,
   type SpritePixelResult,
   resolveSpritePixels as defaultResolveSpritePixels,
 } from "../wasm/lifebar-bridge.ts";
 import type { SpriteGroup } from "../wasm/types.ts";
+import { describeElement, renderElementDetail } from "./element-detail.ts";
 import {
   PREVIEW_CANVAS_HEIGHT,
   PREVIEW_CANVAS_WIDTH,
+  classifySectionPrefixShape,
   computeElementBox,
   computeSectionElementLayouts,
   layerPosition,
@@ -52,6 +58,12 @@ export interface ElementSelection {
 }
 
 export interface ElementsPanelOptions {
+  /** Where the element list and the selected element's detail go. Omitted: beside the preview, inside `root`. */
+  listRoot?: HTMLElement;
+  /** The sprite sheet is still being read: the preview says so instead of saying none is loaded. */
+  spriteSheetLoading?: boolean;
+  /** Whether every element's outline shows over the preview (a selected element's always does). Defaults to true. */
+  showOutlines?: boolean;
   /** Persists the current selection across re-renders (e.g. a sprite sheet finishing loading while an element is selected). A fresh, empty selection is used if omitted. */
   selection?: ElementSelection;
   /** Batch-decodes sprite pixels. Defaults to the real WASM bridge; injectable for testing. */
@@ -83,12 +95,60 @@ export interface ElementsPanelOptions {
   simulatedValues?: Readonly<Record<string, number>>;
 }
 
+/** What the caller can change on a rendered panel without drawing it again. */
+export interface ElementsPanelHandle {
+  /** Shows or hides every element's outline over the preview; a selected element's stays. */
+  setOutlines(show: boolean): void;
+  /** Replaces the simulated values, redrawing only their overlays: the sprites are not decoded again. */
+  setSimulatedValues(values: Readonly<Record<string, number>>): void;
+  /** Stops watching the viewport's size. */
+  destroy(): void;
+}
+
+const NO_OP_HANDLE: ElementsPanelHandle = {
+  setOutlines: () => {},
+  setSimulatedValues: () => {},
+  destroy: () => {},
+};
+
+interface PanelElement {
+  layout: ReturnType<typeof computeSectionElementLayouts>[number];
+  sectionIndex: number;
+  /** Set when the element is one player's half of a shared Ikemen GO section. */
+  player: 1 | 2 | undefined;
+}
+
+function flattenElements(document_: LifebarDocument): PanelElement[] {
+  return document_.sections.flatMap((section, sectionIndex) => {
+    const layouts = computeSectionElementLayouts(section);
+    const perPlayer = classifySectionPrefixShape(section).kind === "per-player";
+    return layouts.map((layout, i): PanelElement => {
+      if (perPlayer) {
+        return { layout, sectionIndex, player: i === 0 ? 1 : 2 };
+      }
+      return { layout, sectionIndex, player: undefined };
+    });
+  });
+}
+
+function slotForElement(
+  slots: readonly SimulatableSlot[],
+  element: PanelElement,
+): SimulatableSlot | undefined {
+  const ofSection = slots.filter(
+    (s) => s.sectionIndex === element.sectionIndex,
+  );
+  if (element.player === undefined) return ofSection[0];
+  return ofSection.find((s) => s.player === element.player);
+}
+
 /**
- * Renders the elements panel + preview into `root`, replacing its previous
- * content. `document_ === null` (nothing loaded yet) renders nothing.
- * `spriteGroups === null` means no sprite sheet is loaded yet -- every
- * element stays listed and selectable, but the preview shows one shared
- * waiting message instead of per-element error placeholders (see the
+ * Renders the elements panel into `root` (the preview) and `options.listRoot`
+ * (the element list and the selected element's detail), replacing their
+ * previous content. `document_ === null` (nothing loaded yet) renders
+ * nothing. `spriteGroups === null` means no sprite sheet is loaded yet --
+ * every element stays listed and selectable, but the preview shows one
+ * shared waiting message instead of per-element error placeholders (see the
  * module doc comment).
  */
 export function renderElementsPanel(
@@ -97,28 +157,17 @@ export function renderElementsPanel(
   spriteGroups: SpriteGroup[] | null,
   sffBytes: Uint8Array | null,
   options: ElementsPanelOptions = {},
-): void {
+): ElementsPanelHandle {
   root.replaceChildren();
-  if (document_ === null) return;
+  options.listRoot?.replaceChildren();
+  if (document_ === null) return NO_OP_HANDLE;
 
-  const panel = document.createElement("wuik-panel");
+  const panel = document.createElement("div");
   panel.className = "elements-panel";
+  const listArea = options.listRoot ?? panel;
 
-  // A shared Ikemen GO section (p1./p2.-prefixed entries) renders as two
-  // elements; a classic per-player section renders as one, unchanged. See
-  // .vibe/decisions/009-shared-section-per-player-split-and-malformed-state.md.
-  const panelElements = document_.sections.flatMap((section, sectionIndex) =>
-    computeSectionElementLayouts(section).map((layout) => ({
-      layout,
-      sectionIndex,
-    })),
-  );
-
-  const heading = document.createElement("h3");
-  heading.textContent = t("elements.heading", "Elements ({{count}})", {
-    count: String(panelElements.length),
-  });
-  panel.appendChild(heading);
+  const loadedDocument = document_;
+  const panelElements = flattenElements(loadedDocument);
 
   if (document_.sections.length === 0) {
     const empty = document.createElement("p");
@@ -129,7 +178,11 @@ export function renderElementsPanel(
     );
     panel.appendChild(empty);
     root.appendChild(panel);
-    return;
+    if (options.listRoot) {
+      const emptyList = empty.cloneNode(true);
+      options.listRoot.appendChild(emptyList);
+    }
+    return NO_OP_HANDLE;
   }
 
   const selection = options.selection ?? { index: null };
@@ -138,11 +191,12 @@ export function renderElementsPanel(
   const getContext2d = options.getContext2d ?? ((c) => c.getContext("2d"));
   const drawSprite = options.drawSprite ?? defaultDrawSprite;
 
-  const body = document.createElement("div");
-  body.className = "elements-panel__body";
-
-  const list = document.createElement("div");
-  list.className = "elements-panel__list";
+  const viewport = document.createElement("wuik-viewport");
+  viewport.className = "elements-panel__viewport";
+  viewport.setAttribute(
+    "label",
+    t("elements.viewportLabel", "Lifebar preview, zoom and pan"),
+  );
 
   const preview = document.createElement("div");
   preview.className = "elements-panel__preview";
@@ -159,23 +213,41 @@ export function renderElementsPanel(
   const boxResults = layouts.map((layout) =>
     computeElementBox(layout, spriteGroups),
   );
-  const simulatedValues = options.simulatedValues ?? {};
-  const simulatableSlotsBySectionIndex = new Map(
-    detectSimulatableSlots(document_).map((slot) => [slot.sectionIndex, slot]),
-  );
+  const slots = detectSimulatableSlots(document_);
 
-  const buttons: HTMLButtonElement[] = [];
+  const list = document.createElement("div");
+  list.className = "elements-panel__list";
+  const detail = document.createElement("div");
+  detail.className = "elements-panel__detail";
+
+  const rows: HTMLElement[] = [];
   const overlays: HTMLElement[] = [];
 
+  function setOutlines(show: boolean): void {
+    preview.classList.toggle("elements-panel__preview--quiet", !show);
+  }
+  setOutlines(options.showOutlines ?? true);
+
   function applySelection(): void {
-    buttons.forEach((button, i) => {
-      const selected = i === selection.index;
-      button.setAttribute("aria-pressed", String(selected));
-      button.classList.toggle("is-selected", selected);
+    rows.forEach((row, i) => {
+      row.toggleAttribute("selected", i === selection.index);
     });
     overlays.forEach((overlay, i) => {
       overlay.classList.toggle("is-selected", i === selection.index);
     });
+    if (selection.index === null) {
+      renderElementDetail(detail, null);
+      return;
+    }
+    const { layout, sectionIndex } = panelElements[selection.index];
+    renderElementDetail(
+      detail,
+      describeElement(
+        layout,
+        loadedDocument.sections[sectionIndex].line,
+        spriteGroups,
+      ),
+    );
   }
 
   function select(index: number): void {
@@ -184,16 +256,17 @@ export function renderElementsPanel(
   }
 
   panelElements.forEach((pe, i) => {
-    const { layout, sectionIndex } = pe;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "elements-panel__item";
-    button.setAttribute("aria-pressed", "false");
-    button.textContent =
+    const { layout } = pe;
+    const row = document.createElement("wuik-list-row");
+    row.className = "elements-panel__item";
+    const name = document.createElement("span");
+    name.className = "elements-panel__item-name";
+    name.textContent =
       layout.name || t("elements.unnamed", "(unnamed element)");
-    button.addEventListener("click", () => select(i));
-    list.appendChild(button);
-    buttons.push(button);
+    row.appendChild(name);
+    row.addEventListener("click", () => select(i));
+    list.appendChild(row);
+    rows.push(row);
 
     const { box, layerResolutions } = boxResults[i];
     const overlay = document.createElement("div");
@@ -215,6 +288,7 @@ export function renderElementsPanel(
               "elements.malformedOneSidedPrefixing",
               "Only one player's p1./p2. entries are present; per-player layout can't be determined.",
             );
+      row.appendChild(statusTag(t("elements.statusMalformed", "malformed")));
     } else if (layerResolutions.length === 0) {
       overlay.classList.add("elements-panel__overlay--no-sprite");
       overlay.title = t(
@@ -240,37 +314,85 @@ export function renderElementsPanel(
           "Sprite reference not found in the loaded sheet: {{refs}}",
           { refs: badRefs.join(", ") },
         );
+        row.appendChild(
+          statusTag(t("elements.statusNotFound", "sprite not found")),
+        );
       }
     }
 
     overlay.addEventListener("click", () => select(i));
     preview.appendChild(overlay);
     overlays.push(overlay);
-
-    const slot = simulatableSlotsBySectionIndex.get(sectionIndex);
-    const value = slot ? simulatedValues[slot.key] : undefined;
-    if (slot && value !== undefined) {
-      renderSimulationOverlay(preview, box, slot, value);
-    }
   });
+
+  function drawSimulation(values: Readonly<Record<string, number>>): void {
+    for (const old of preview.querySelectorAll(".simulation-overlay")) {
+      old.remove();
+    }
+    panelElements.forEach((pe, i) => {
+      const slot = slotForElement(slots, pe);
+      if (slot === undefined) return;
+      const value = values[slot.key];
+      if (value === undefined) return;
+      renderSimulationOverlay(preview, boxResults[i].box, slot, value);
+    });
+  }
+  drawSimulation(options.simulatedValues ?? {});
 
   if (spriteGroups === null) {
     const waiting = document.createElement("p");
     waiting.className = "elements-panel__waiting-message";
-    waiting.textContent = t(
-      "elements.waitingMessage",
-      "Waiting for a sprite sheet to preview elements.",
-    );
-    preview.appendChild(waiting);
+    if (options.spriteSheetLoading) {
+      waiting.textContent = t(
+        "elements.loadingMessage",
+        "Reading the sprite sheet…",
+      );
+    } else {
+      waiting.textContent = t(
+        "elements.waitingMessage",
+        "No sprite sheet loaded: the preview shows only where each element sits.",
+      );
+    }
+    panel.appendChild(waiting);
   }
 
   applySelection();
 
-  body.append(list, preview);
-  panel.appendChild(body);
+  // A sheet is loaded but not one element has a numbered `N.spr` layer: the
+  // preview would be a black box with no word on why.
+  const noLayersAnywhere = boxResults.every(
+    (result) => result.layerResolutions.length === 0,
+  );
+  if (spriteGroups !== null && noLayersAnywhere) {
+    const notice = document.createElement("p");
+    notice.className = "elements-panel__notice";
+    notice.textContent = t(
+      "elements.noLayersNotice",
+      "Nothing can be drawn: this lifebar's elements name their sprites in a way the viewer does not read yet (for example bg0.spr, mid.spr, front.spr), so only positions and values show.",
+    );
+    panel.appendChild(notice);
+  }
+
+  viewport.appendChild(preview);
+  panel.appendChild(viewport);
+
+  const heading = document.createElement("h3");
+  heading.className = "elements-panel__heading";
+  heading.textContent = t("elements.heading", "In this lifebar ({{count}})", {
+    count: String(panelElements.length),
+  });
+  listArea.append(heading, list, detail);
   root.appendChild(panel);
 
-  if (spriteGroups === null || sffBytes === null) return;
+  const fit = createViewportFit(viewport);
+  fit.fit();
+  const handle: ElementsPanelHandle = {
+    setOutlines,
+    setSimulatedValues: drawSimulation,
+    destroy: () => fit.destroy(),
+  };
+
+  if (spriteGroups === null || sffBytes === null) return handle;
   const sffBytesNonNull = sffBytes;
 
   const requests: [number, number][] = [];
@@ -285,10 +407,10 @@ export function renderElementsPanel(
       }
     });
   });
-  if (requests.length === 0) return;
+  if (requests.length === 0) return handle;
 
   const ctx = getContext2d(canvas);
-  if (!ctx) return;
+  if (!ctx) return handle;
 
   resolvePixels(sffBytesNonNull, requests, null, options.bridgeOptions).then(
     (results) => {
@@ -299,4 +421,12 @@ export function renderElementsPanel(
       });
     },
   );
+  return handle;
+}
+
+function statusTag(text: string): HTMLElement {
+  const tag = document.createElement("wuik-tag");
+  tag.slot = "end";
+  tag.textContent = text;
+  return tag;
 }

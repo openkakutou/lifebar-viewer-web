@@ -32,8 +32,15 @@ function spriteGroups(): SpriteGroup[] {
   ];
 }
 
-function items(root: HTMLElement): HTMLButtonElement[] {
+function items(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll(".elements-panel__item"));
+}
+
+function itemNames(root: HTMLElement): (string | null)[] {
+  return items(root).map(
+    (item) =>
+      item.querySelector(".elements-panel__item-name")?.textContent ?? null,
+  );
 }
 
 function overlays(root: HTMLElement): HTMLElement[] {
@@ -75,7 +82,7 @@ describe("renderElementsPanel", () => {
       null,
       null,
     );
-    const names = items(root).map((b) => b.textContent);
+    const names = itemNames(root);
     expect(names).toEqual(["P1 Life Bar", "P1 Power Bar"]);
   });
 
@@ -135,7 +142,8 @@ describe("renderElementsPanel", () => {
 
     expect(overlays(root)[0].classList.contains("is-selected")).toBe(false);
     expect(overlays(root)[1].classList.contains("is-selected")).toBe(true);
-    expect(items(root)[1].getAttribute("aria-pressed")).toBe("true");
+    expect(items(root)[1].hasAttribute("selected")).toBe(true);
+    expect(items(root)[0].hasAttribute("selected")).toBe(false);
   });
 
   it("flags an element with no sprite layers as 'no sprite by design', not an error", () => {
@@ -207,6 +215,61 @@ describe("renderElementsPanel", () => {
         overlay.classList.contains("elements-panel__overlay--waiting"),
       ).toBe(true);
     }
+  });
+
+  it("says the sprite sheet is being read, not missing, while it loads", () => {
+    const root = document.createElement("div");
+    renderElementsPanel(
+      root,
+      doc([{ name: "P1 Life Bar", entries: [], line: 1 }]),
+      null,
+      null,
+      { spriteSheetLoading: true },
+    );
+
+    expect(
+      root.querySelector(".elements-panel__waiting-message")?.textContent,
+    ).toBe("Reading the sprite sheet…");
+  });
+
+  it("says nothing can be drawn when a sheet is loaded but no element names a sprite the viewer reads", () => {
+    const root = document.createElement("div");
+    renderElementsPanel(
+      root,
+      doc([
+        {
+          name: "Lifebar",
+          entries: [{ key: "p1.bg0.spr", value: "9000, 0", line: 1 }],
+          line: 1,
+        },
+      ]),
+      spriteGroups(),
+      new Uint8Array([1]),
+    );
+
+    expect(
+      root.querySelector(".elements-panel__notice")?.textContent,
+    ).toContain("bg0.spr");
+    expect(root.querySelector(".elements-panel__waiting-message")).toBeNull();
+  });
+
+  it("shows no such notice when a sprite layer resolves", () => {
+    const root = document.createElement("div");
+    renderElementsPanel(
+      root,
+      doc([
+        {
+          name: "P1 Life Bar",
+          entries: [{ key: "0.spr", value: "9000, 0", line: 1 }],
+          line: 1,
+        },
+      ]),
+      spriteGroups(),
+      new Uint8Array([1]),
+      { resolveSpritePixels: async () => [], getContext2d: () => null },
+    );
+
+    expect(root.querySelector(".elements-panel__notice")).toBeNull();
   });
 
   it("keeps every element selectable while no sheet is loaded yet", () => {
@@ -346,9 +409,9 @@ describe("renderElementsPanel — shared per-player sections (backlog item 011)"
       null,
       null,
     );
-    const names = items(root).map((b) => b.textContent);
+    const names = itemNames(root);
     expect(names).toEqual(["Lifebar (P1)", "Lifebar (P2)"]);
-    expect(root.querySelector("h3")?.textContent).toBe("Elements (2)");
+    expect(root.querySelector("h3")?.textContent).toBe("In this lifebar (2)");
 
     const [p1Overlay, p2Overlay] = overlays(root);
     expect(p1Overlay.style.left).toBe("10px");
@@ -394,7 +457,7 @@ describe("renderElementsPanel — shared per-player sections (backlog item 011)"
       null,
     );
     expect(items(root)).toHaveLength(1);
-    expect(root.querySelector("h3")?.textContent).toBe("Elements (1)");
+    expect(root.querySelector("h3")?.textContent).toBe("In this lifebar (1)");
   });
 
   it("flags a section with only one player's prefix as a single diagnostic element with a distinct overlay and explanatory title", () => {
@@ -546,19 +609,188 @@ describe("renderElementsPanel — simulated values (backlog item 005)", () => {
     ).toBe(true);
   });
 
-  it("renders its heading and empty-state text through the active locale's catalog", async () => {
+  it("renders its heading, detail hint and empty-state text through the active locale's catalog", async () => {
     const instance = await initAppI18n();
     await instance.changeLanguage("fr");
     try {
       const root = document.createElement("div");
-      renderElementsPanel(root, doc([]), null, null);
+      renderElementsPanel(
+        root,
+        doc([{ name: "P1 Life Bar", entries: [], line: 1 }]),
+        null,
+        null,
+      );
+      expect(root.querySelector("h3")?.textContent).toBe(
+        "Dans cette barre de vie (1)",
+      );
+      expect(root.textContent).toContain(
+        "Sélectionnez un élément pour voir de quoi il est fait.",
+      );
 
-      expect(root.querySelector("h3")?.textContent).toBe("Éléments (0)");
-      expect(root.querySelector(".elements-panel__empty")?.textContent).toBe(
+      const empty = document.createElement("div");
+      renderElementsPanel(empty, doc([]), null, null);
+      expect(empty.querySelector(".elements-panel__empty")?.textContent).toBe(
         "Cette barre de vie ne contient aucun élément reconnu.",
       );
     } finally {
       await instance.changeLanguage("en");
     }
+  });
+});
+
+describe("renderElementsPanel — preview stage and element list as separate places", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  const twoSections = doc([
+    {
+      name: "P1 Life Bar",
+      entries: [{ key: "0.spr", value: "9000, 0", line: 1 }],
+      line: 4,
+    },
+    { name: "P1 Power Bar", entries: [], line: 9 },
+  ]);
+
+  it("puts the list and the selected element's detail in listRoot, leaving the stage in root", () => {
+    const root = document.createElement("div");
+    const listRoot = document.createElement("div");
+    renderElementsPanel(root, twoSections, spriteGroups(), null, { listRoot });
+
+    expect(items(listRoot)).toHaveLength(2);
+    expect(items(root)).toHaveLength(0);
+    expect(root.querySelector("canvas")).not.toBeNull();
+    expect(listRoot.querySelector("canvas")).toBeNull();
+    expect(listRoot.textContent).toContain("Select an element");
+
+    items(listRoot)[0].click();
+
+    expect(listRoot.querySelector(".element-detail__name")?.textContent).toBe(
+      "P1 Life Bar",
+    );
+    expect(listRoot.querySelector("wuik-tag")?.textContent).toBe("line 4");
+  });
+
+  it("wraps the preview in a zoom and pan viewport", () => {
+    const root = document.createElement("div");
+    renderElementsPanel(root, twoSections, null, null);
+
+    const viewport = root.querySelector("wuik-viewport");
+    expect(viewport?.querySelector(".elements-panel__preview")).not.toBeNull();
+  });
+
+  it("tags an element whose sprite is missing from the sheet in the list", () => {
+    const root = document.createElement("div");
+    renderElementsPanel(
+      root,
+      doc([
+        {
+          name: "P1 Life Bar",
+          entries: [{ key: "0.spr", value: "1, 1", line: 1 }],
+          line: 1,
+        },
+      ]),
+      spriteGroups(),
+      null,
+    );
+
+    expect(items(root)[0].querySelector("wuik-tag")?.textContent).toBe(
+      "sprite not found",
+    );
+  });
+
+  it("hides the outlines of unselected elements when outlines are off, and keeps the selected one", () => {
+    const root = document.createElement("div");
+    const selection = { index: 1 };
+    const handle = renderElementsPanel(root, twoSections, null, null, {
+      showOutlines: false,
+      selection,
+    });
+    const preview = root.querySelector(".elements-panel__preview");
+
+    expect(preview?.classList.contains("elements-panel__preview--quiet")).toBe(
+      true,
+    );
+    expect(overlays(root)[1].classList.contains("is-selected")).toBe(true);
+
+    handle.setOutlines(true);
+    expect(preview?.classList.contains("elements-panel__preview--quiet")).toBe(
+      false,
+    );
+  });
+
+  it("updates the simulation overlays in place, without decoding the sprites again", async () => {
+    const root = document.createElement("div");
+    const resolveSpritePixels = vi.fn(
+      async (): Promise<SpritePixelResult[]> => [
+        {
+          ok: true,
+          width: 50,
+          height: 20,
+          pixels: new Uint8Array(50 * 20 * 4),
+        },
+      ],
+    );
+    const handle = renderElementsPanel(
+      root,
+      doc([
+        {
+          name: "P1 Life Bar",
+          entries: [{ key: "0.spr", value: "9000, 0", line: 1 }],
+          line: 1,
+        },
+      ]),
+      spriteGroups(),
+      new Uint8Array([1]),
+      {
+        resolveSpritePixels,
+        getContext2d: () => fakeCtx,
+        drawSprite: () => {},
+        simulatedValues: { "life-0": 100 },
+      },
+    );
+    const canvasBefore = root.querySelector("canvas");
+
+    handle.setSimulatedValues({ "life-0": 35 });
+
+    const fills = root.querySelectorAll<HTMLElement>(
+      ".simulation-overlay__fill-bar",
+    );
+    expect(fills).toHaveLength(1);
+    expect(fills[0].style.width).toBe("35%");
+    expect(root.querySelector("canvas")).toBe(canvasBefore);
+    expect(resolveSpritePixels).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts each player's simulated value of an Ikemen GO shared section on that player's own element", () => {
+    const root = document.createElement("div");
+    renderElementsPanel(
+      root,
+      doc([
+        {
+          name: "Lifebar",
+          entries: [
+            { key: "p1.pos", value: "10, 20", line: 1 },
+            { key: "p2.pos", value: "500, 20", line: 2 },
+          ],
+          line: 0,
+        },
+      ]),
+      null,
+      null,
+      { simulatedValues: { "life-0-p1": 80, "life-0-p2": 25 } },
+    );
+
+    const fills = Array.from(
+      root.querySelectorAll<HTMLElement>(".simulation-overlay"),
+    ).map((o) => [
+      o.style.left,
+      o.querySelector<HTMLElement>(".simulation-overlay__fill-bar")?.style
+        .width,
+    ]);
+    expect(fills).toEqual([
+      ["10px", "80%"],
+      ["500px", "25%"],
+    ]);
   });
 });

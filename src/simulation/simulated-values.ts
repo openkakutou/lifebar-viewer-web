@@ -5,13 +5,14 @@
 // for why a simulated value is shown as a diagnostic overlay rather than
 // authentic MUGEN rendering, and for the reasoning behind every default
 // and range below.
+import { classifySectionPrefixShape } from "../elements/element-layout.ts";
 import type { LifebarDocument } from "../lifebar/document.ts";
 
 export type SimulatedValueKind = "life" | "power" | "combo";
 
 /** One section that can have a simulated value, detected from the loaded document. */
 export interface SimulatableSlot {
-  /** Stable, unique key for this slot — sectionIndex-suffixed, so a malformed file with duplicate sections never collides. */
+  /** Stable, unique key for this slot — sectionIndex-suffixed (and player-suffixed for an Ikemen GO shared section), so a malformed file with duplicate sections never collides. */
   key: string;
   kind: SimulatedValueKind;
   /** null for combo, whose recognized pattern (known-sections.ts) has no player-number prefix. */
@@ -27,10 +28,21 @@ const POWER_PATTERN = /^p([12])\s*power\s*bar$/;
 // deliberately not imported from there, since that module's job is
 // recognition (is this a section we parse at all), not the player-number
 // capture this one additionally needs.
+// The modern Ikemen GO names: one shared section for both players, each
+// side's entries carrying a `p1.`/`p2.` prefix. Only the plain names -- a
+// Simul/Turns/Tag variant is a different team layout, not simulated here.
+const SHARED_LIFE_PATTERN = /^lifebar$/;
+const SHARED_POWER_PATTERN = /^powerbar$/;
 const COMBO_PATTERN = /^combo(\s*display|\s*counter)?$/;
 
 function normalizeSectionName(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function sharedSectionKind(normalized: string): "life" | "power" | null {
+  if (SHARED_LIFE_PATTERN.test(normalized)) return "life";
+  if (SHARED_POWER_PATTERN.test(normalized)) return "power";
+  return null;
 }
 
 /**
@@ -69,6 +81,23 @@ export function detectSimulatableSlots(
         sectionIndex,
         label: `P${player} — Power`,
       });
+      return;
+    }
+
+    const sharedKind = sharedSectionKind(normalized);
+    if (
+      sharedKind !== null &&
+      classifySectionPrefixShape(section).kind === "per-player"
+    ) {
+      for (const player of [1, 2] as const) {
+        slots.push({
+          key: `${sharedKind}-${sectionIndex}-p${player}`,
+          kind: sharedKind,
+          player,
+          sectionIndex,
+          label: `P${player} — ${sharedKind === "life" ? "Life" : "Power"}`,
+        });
+      }
       return;
     }
 

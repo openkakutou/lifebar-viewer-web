@@ -47,12 +47,53 @@ describe("resolveCandidates", () => {
     });
   });
 
-  it("asks for a selection when multiple candidates are found", () => {
-    const first = entry("pack/fight.def");
-    const second = entry("pack/alt/fight2.def");
+  it("asks for a selection when multiple candidates are found and none is named fight.def", () => {
+    const first = entry("pack/lifebar-a.def");
+    const second = entry("pack/alt/lifebar-b.def");
     expect(resolveCandidates([first, second])).toEqual({
       status: "needs-selection",
       candidates: [first, second],
+    });
+  });
+
+  it("resolves to the one fight.def when font and other .def files sit beside it — the real SFZ3 and VHD pack shape", () => {
+    const fightDef = entry("VHD/fight.def");
+    const files = [
+      entry("VHD/font/VPHD_Name.def"),
+      fightDef,
+      entry("VHD/font/VPHD_Time.def"),
+    ];
+    expect(resolveCandidates(files)).toEqual({
+      status: "success",
+      entry: fightDef,
+    });
+  });
+
+  it("resolves to the fight.def nearest the folder's top when a deeper one exists — the Ikemen GO data folder shape", () => {
+    const top = entry("data/fight.def");
+    const files = [
+      entry("data/mugen1/fight.def"),
+      entry("data/system.def"),
+      top,
+    ];
+    expect(resolveCandidates(files)).toEqual({ status: "success", entry: top });
+  });
+
+  it("matches fight.def whatever its letter case", () => {
+    const fightDef = entry("pack/Fight.DEF");
+    expect(resolveCandidates([entry("pack/other.def"), fightDef])).toEqual({
+      status: "success",
+      entry: fightDef,
+    });
+  });
+
+  it("lists the fight.def files first when two sit at the same depth", () => {
+    const a = entry("pack/a/fight.def");
+    const b = entry("pack/b/fight.def");
+    const other = entry("pack/other.def");
+    expect(resolveCandidates([other, a, b])).toEqual({
+      status: "needs-selection",
+      candidates: [a, b, other],
     });
   });
 });
@@ -104,8 +145,8 @@ describe("loadLifebarFromFolderFiles", () => {
   });
 
   it("passes through needs-selection without reading any candidate yet", async () => {
-    const first = entry("pack/fight.def");
-    const second = entry("pack/alt/fight2.def");
+    const first = entry("pack/lifebar-a.def");
+    const second = entry("pack/alt/lifebar-b.def");
 
     const result = await loadLifebarFromFolderFiles([first, second], {
       readFileBytes: async () => {

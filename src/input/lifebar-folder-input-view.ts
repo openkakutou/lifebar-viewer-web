@@ -1,23 +1,15 @@
 // DOM component for backlog item 002 (lifebar folder input): folder
-// selection is the only input path (a native `<input webkitdirectory>`
-// picker plus a drag-and-drop zone), not a single-file picker — see
+// selection is the only input path -- a `<wuik-file-drop-zone directory>`
+// taking a click, a keyboard activation or a dropped folder (the kit walks a
+// dropped folder itself) -- not a single-file picker, see
 // .vibe/decisions/002-folder-only-input-and-warn-on-unrecognized-sections.md.
-// Every interactive control is a real native element (file input, radio
-// inputs) or `web-ui-kit`'s own styled equivalent (`<wuik-button>`) rather
-// than a custom `role="button"` div, so keyboard operability comes for
-// free from the browser, with no bespoke keydown handling needed the way
-// a fully synthetic drop zone would require. The candidate-file radios
-// stay native `<input type="radio">` — this kit has no radio-group
-// component yet (org-wide UX audit, backlog item 012; tracked there as
-// `web-ui-kit` backlog item 014).
+// The choice between several `.def` files is a `<wuik-radio-group>` with a
+// `<wuik-button>` to confirm it, and "choose a different folder" a ghost
+// `<wuik-button>`: every control is a kit component, none a bare native one.
+import type { WuikFileDropZoneElement } from "@openkakutou/web-ui-kit";
 import { onLocaleChange, t } from "../i18n/i18n.ts";
 import type { LifebarDocument } from "../lifebar/document.ts";
 import type { GatheredFile } from "./folder-entries.ts";
-import {
-  type DataTransferItemLike,
-  filesFromDataTransferItems,
-  filesFromWebkitDirectoryFiles,
-} from "./folder-entries.ts";
 import {
   type LifebarFolderInputOptions,
   type LifebarFolderInputResult,
@@ -66,8 +58,7 @@ type MainStatus =
   | { kind: "error"; error: MainStatusError };
 
 type MainStatusError =
-  | { kind: "no-files-drop" }
-  | { kind: "no-files-picker" }
+  | { kind: "no-files" }
   | { kind: "no-candidate" }
   | { kind: "read-error"; fileName: string; message: string }
   | { kind: "parse-error"; fileName: string; message: string };
@@ -94,14 +85,9 @@ function groupWord(count: number): string {
 
 function formatMainStatusError(error: MainStatusError): string {
   switch (error.kind) {
-    case "no-files-drop":
+    case "no-files":
       return t(
-        "input.errorNoFilesDrop",
-        "Couldn't read anything from the dropped folder — your browser may not support folder drag-and-drop here. Try the folder picker button instead.",
-      );
-    case "no-files-picker":
-      return t(
-        "input.errorNoFilesPicker",
+        "input.errorNoFiles",
         "This folder is empty — pick a folder that contains the lifebar's .def-style file.",
       );
     case "no-candidate":
@@ -210,6 +196,13 @@ function formatSpriteStatus(status: SpriteStatus | null): string {
   }
 }
 
+/** The sentence saying what became of a lifebar's sprite sheet, in the active language. */
+export function describeSpriteSheetResult(
+  result: SpriteSheetFolderResult,
+): string {
+  return formatSpriteStatus(toSpriteStatus(result));
+}
+
 function isSpriteSheetError(result: SpriteSheetFolderResult): boolean {
   return (
     result.status === "read-error" ||
@@ -223,13 +216,10 @@ function toMainStatusError(
     LifebarFolderInputResult,
     { status: "success" | "needs-selection" }
   >,
-  source: "picker" | "drop",
 ): MainStatusError {
   switch (result.status) {
     case "no-files":
-      return source === "drop"
-        ? { kind: "no-files-drop" }
-        : { kind: "no-files-picker" };
+      return { kind: "no-files" };
     case "no-candidate":
       return { kind: "no-candidate" };
     case "read-error":
@@ -277,6 +267,26 @@ function toSpriteStatus(result: SpriteSheetFolderResult): SpriteStatus {
 }
 
 /**
+ * `renderLifebarFolderInput` is called once for the launch screen and again
+ * each time the "open another lifebar" dialog opens, and tests call it
+ * repeatedly -- torn down at the top of every call, before a fresh one is
+ * made, so a locale-change subscription from a previous call never
+ * accumulates or fires against content no longer on the page.
+ */
+let currentUnsubscribeLocaleChange: (() => void) | undefined;
+
+/** Pairs each file the drop zone reports with its path relative to the picked folder's parent. */
+function gatheredFilesFrom(detail: {
+  files: File[];
+  paths?: string[];
+}): GatheredFile[] {
+  return detail.files.map((file, index) => ({
+    file,
+    relativePath: detail.paths?.[index] ?? file.name,
+  }));
+}
+
+/**
  * Renders the folder-based lifebar input into `root`, replacing its
  * previous content.
  */
@@ -284,17 +294,18 @@ export function renderLifebarFolderInput(
   root: HTMLElement,
   options: LifebarFolderInputViewOptions,
 ): void {
+  currentUnsubscribeLocaleChange?.();
+  currentUnsubscribeLocaleChange = undefined;
   root.replaceChildren();
 
   let phase: Phase = "idle";
   let mainStatus: MainStatus | null = null;
   let spriteStatus: SpriteStatus | null = null;
   let isError = false;
-  let lastSource: "picker" | "drop" = "picker";
   let selectedIndex: number | null = null;
   let lastGatheredFiles: GatheredFile[] = [];
-  // The selection screen's own static labels are re-translated in place on
-  // a locale change (see the `onLocaleChange` subscription below) without
+  // The selection card's own static labels are re-translated in place on a
+  // locale change (see the `onLocaleChange` subscription below) without
   // rebuilding the radios themselves, so an in-progress selection and the
   // confirm button's enabled state survive a language switch untouched.
   let selectionPrompt: HTMLParagraphElement | null = null;
@@ -304,23 +315,17 @@ export function renderLifebarFolderInput(
   const panel = document.createElement("div");
   panel.className = "lifebar-folder-input";
 
-  const dropZone = document.createElement("div");
-  dropZone.className = "lifebar-folder-input__dropzone";
-
-  const label = document.createElement("label");
+  const label = document.createElement("span");
   label.className = "lifebar-folder-input__label";
-  label.htmlFor = "lifebar-folder-picker";
-
-  const picker = document.createElement("input");
-  picker.type = "file";
-  picker.id = "lifebar-folder-picker";
-  picker.setAttribute("webkitdirectory", "");
-  picker.multiple = true;
-
-  const hint = document.createElement("p");
+  const hint = document.createElement("span");
   hint.className = "lifebar-folder-input__hint";
 
-  dropZone.append(label, picker, hint);
+  const dropZone = document.createElement(
+    "wuik-file-drop-zone",
+  ) as unknown as WuikFileDropZoneElement;
+  dropZone.className = "lifebar-folder-input__dropzone";
+  dropZone.setAttribute("directory", "");
+  dropZone.append(label, hint);
 
   const selectionContainer = document.createElement("div");
   selectionContainer.className = "lifebar-folder-input__selection";
@@ -332,7 +337,7 @@ export function renderLifebarFolderInput(
   status.setAttribute("aria-live", "polite");
 
   const resetButton = document.createElement("wuik-button");
-  resetButton.setAttribute("variant", "secondary");
+  resetButton.setAttribute("variant", "ghost");
   resetButton.className = "lifebar-folder-input__reset";
   resetButton.dataset.action = "reset";
   resetButton.hidden = true;
@@ -361,7 +366,7 @@ export function renderLifebarFolderInput(
     }
     if (selectionGroup) {
       selectionGroup.setAttribute(
-        "aria-label",
+        "label",
         t("input.candidateGroupLabel", "Candidate lifebar files"),
       );
     }
@@ -374,11 +379,17 @@ export function renderLifebarFolderInput(
   }
 
   function render(): void {
-    picker.disabled = phase === "loading";
-    dropZone.classList.toggle(
-      "lifebar-folder-input__dropzone--loading",
-      phase === "loading",
-    );
+    dropZone.toggleAttribute("disabled", phase === "loading");
+    // The zone shows the error look, not its green accepted one, for a
+    // folder the app could not load; the detail stays in the status line.
+    if (isError) {
+      dropZone.setAttribute(
+        "error",
+        t("input.errorShort", "This folder could not be loaded."),
+      );
+    } else {
+      dropZone.removeAttribute("error");
+    }
     status.classList.toggle("lifebar-folder-input__status--error", isError);
     const mainText = formatMainStatus(mainStatus);
     const spriteText = spriteStatus ? formatSpriteStatus(spriteStatus) : "";
@@ -393,12 +404,13 @@ export function renderLifebarFolderInput(
     spriteStatus = null;
     isError = false;
     selectedIndex = null;
-    picker.value = "";
     selectionContainer.replaceChildren();
     selectionPrompt = null;
     selectionGroup = null;
     selectionConfirmButton = null;
     render();
+    dropZone.reset();
+    dropZone.focus();
   }
 
   function renderSelection(candidates: GatheredFile[]): void {
@@ -408,8 +420,7 @@ export function renderLifebarFolderInput(
     const prompt = document.createElement("p");
     selectionPrompt = prompt;
 
-    const group = document.createElement("div");
-    group.setAttribute("role", "radiogroup");
+    const group = document.createElement("wuik-radio-group");
     selectionGroup = group;
 
     const confirmButton = document.createElement("wuik-button");
@@ -418,24 +429,16 @@ export function renderLifebarFolderInput(
     selectionConfirmButton = confirmButton;
 
     candidates.forEach((candidate, index) => {
-      const optionLabel = document.createElement("label");
-      const input = document.createElement("input");
-      input.type = "radio";
-      input.name = "lifebar-candidate";
-      input.value = String(index);
-      // A jsdom quirk: `.click()` on a radio reliably toggles `.checked`
-      // but doesn't reliably synthesize a "change" event under this
-      // project's pinned jsdom — read the selection from "click" instead,
-      // the same workaround `character-viewer-web`'s animation player uses.
-      input.addEventListener("click", () => {
-        selectedIndex = index;
-        confirmButton.removeAttribute("disabled");
-      });
-      optionLabel.append(
-        input,
-        document.createTextNode(` ${candidate.relativePath}`),
-      );
-      group.appendChild(optionLabel);
+      const option = document.createElement("wuik-radio-option");
+      option.setAttribute("value", String(index));
+      option.textContent = candidate.relativePath;
+      group.appendChild(option);
+    });
+
+    group.addEventListener("wuik-change", (event) => {
+      const value = (event as CustomEvent<{ value: string }>).detail.value;
+      selectedIndex = Number(value);
+      confirmButton.removeAttribute("disabled");
     });
 
     confirmButton.addEventListener("click", () => {
@@ -500,16 +503,12 @@ export function renderLifebarFolderInput(
     isError = true;
     mainStatus = {
       kind: "error",
-      error: toMainStatusError(result, lastSource),
+      error: toMainStatusError(result),
     };
     render();
   }
 
-  function handleGathered(
-    files: GatheredFile[],
-    source: "picker" | "drop",
-  ): void {
-    lastSource = source;
+  function handleGathered(files: GatheredFile[]): void {
     lastGatheredFiles = files;
     phase = "loading";
     mainStatus = { kind: "reading" };
@@ -518,42 +517,19 @@ export function renderLifebarFolderInput(
     void finishLoading(loadLifebarFromFolderFiles(files, options.fileOptions));
   }
 
-  picker.addEventListener("change", () => {
-    const files = picker.files ? Array.from(picker.files) : [];
-    handleGathered(filesFromWebkitDirectoryFiles(files), "picker");
+  dropZone.addEventListener("wuik-files-selected", (event) => {
+    const detail = (event as CustomEvent<{ files: File[]; paths?: string[] }>)
+      .detail;
+    handleGathered(gatheredFilesFrom(detail));
   });
 
   resetButton.addEventListener("click", resetToIdle);
 
-  dropZone.addEventListener("dragenter", (event) => {
-    event.preventDefault();
-    dropZone.classList.add("lifebar-folder-input__dropzone--dragging");
-  });
-  dropZone.addEventListener("dragover", (event) => {
-    event.preventDefault();
-  });
-  dropZone.addEventListener("dragleave", () => {
-    dropZone.classList.remove("lifebar-folder-input__dropzone--dragging");
-  });
-  dropZone.addEventListener("drop", (event) => {
-    event.preventDefault();
-    dropZone.classList.remove("lifebar-folder-input__dropzone--dragging");
-    const dataTransfer = (event as DragEvent).dataTransfer as {
-      items?: ArrayLike<DataTransferItemLike>;
-    } | null;
-    const items = dataTransfer?.items ? Array.from(dataTransfer.items) : [];
-    void filesFromDataTransferItems(items).then((files) =>
-      handleGathered(files, "drop"),
-    );
-  });
-
-  // This view is only ever mounted once per app session (see
-  // main.ts's renderApp), so one subscription for its whole lifetime never
-  // accumulates. Re-formats whatever is currently shown (the static
-  // chrome, the main/sprite status text, the selection screen's labels)
-  // from the state already held above -- never re-running a load/parse --
-  // so an in-progress folder selection or radio pick survives untouched.
-  onLocaleChange(() => {
+  // Re-formats whatever is currently shown (the static chrome, the
+  // main/sprite status text, the selection card's labels) from the state
+  // already held above -- never re-running a load/parse -- so an
+  // in-progress folder selection or radio pick survives untouched.
+  currentUnsubscribeLocaleChange = onLocaleChange(() => {
     renderStaticText();
     render();
   });

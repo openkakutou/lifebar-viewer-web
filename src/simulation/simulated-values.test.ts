@@ -57,6 +57,89 @@ describe("detectSimulatableSlots", () => {
     ]);
   });
 
+  it("detects the two players of an Ikemen GO shared [Lifebar] section as separate life slots", () => {
+    const slots = detectSimulatableSlots({
+      sections: [
+        {
+          name: "Lifebar",
+          line: 1,
+          entries: [
+            { key: "p1.pos", value: "140, 17", line: 2 },
+            { key: "p2.pos", value: "180, 17", line: 3 },
+          ],
+        },
+      ],
+    });
+
+    expect(slots).toEqual([
+      {
+        key: "life-0-p1",
+        kind: "life",
+        player: 1,
+        sectionIndex: 0,
+        label: "P1 — Life",
+      },
+      {
+        key: "life-0-p2",
+        kind: "life",
+        player: 2,
+        sectionIndex: 0,
+        label: "P2 — Life",
+      },
+    ]);
+  });
+
+  it("detects the two players of an Ikemen GO shared [Powerbar] section as separate power slots", () => {
+    const slots = detectSimulatableSlots({
+      sections: [
+        {
+          name: "Powerbar",
+          line: 1,
+          entries: [
+            { key: "p1.pos", value: "10, 20", line: 2 },
+            { key: "p2.pos", value: "30, 20", line: 3 },
+          ],
+        },
+      ],
+    });
+
+    expect(slots.map((s) => [s.key, s.kind, s.player])).toEqual([
+      ["power-0-p1", "power", 1],
+      ["power-0-p2", "power", 2],
+    ]);
+  });
+
+  it("gives no slot to a shared [Lifebar] section whose player prefixes are malformed", () => {
+    const slots = detectSimulatableSlots({
+      sections: [
+        {
+          name: "Lifebar",
+          line: 1,
+          entries: [{ key: "p1.pos", value: "140, 17", line: 2 }],
+        },
+      ],
+    });
+
+    expect(slots).toEqual([]);
+  });
+
+  it("gives no slot to a mode-variant [Simul Lifebar] section", () => {
+    const slots = detectSimulatableSlots({
+      sections: [
+        {
+          name: "Simul Lifebar",
+          line: 1,
+          entries: [
+            { key: "p1.pos", value: "1, 1", line: 2 },
+            { key: "p2.pos", value: "2, 2", line: 3 },
+          ],
+        },
+      ],
+    });
+
+    expect(slots).toEqual([]);
+  });
+
   it("only detects slots for sections the document actually has", () => {
     const slots = detectSimulatableSlots(doc(["P1 Life Bar"]));
 

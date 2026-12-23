@@ -37,15 +37,15 @@ folder read); it is read the way Ikemen GO reads it, keeping the sections
 before the cut. See `src/lifebar/testdata/README.md` for what each real
 fixture is and where it came from.
 
-## Folder gathering is tested against plain mock objects, not real jsdom APIs
+## Folder input is tested through the kit's drop zone event
 
-`jsdom` implements neither `FileSystemEntry`/`FileSystemDirectoryReader`
-nor `DataTransfer`'s `webkitGetAsEntry()` — both non-standard,
-Chromium-originated APIs this app's drag-and-drop folder walk depends on.
-`src/input/folder-entries.ts` only depends on the small subset of each
-interface it actually calls (`EntryLike`, `DirectoryReaderLike`), so
-`folder-entries.test.ts` builds plain mock objects matching that shape
-instead of needing jsdom to implement the real thing.
+`<wuik-file-drop-zone directory>` (web-ui-kit 0.24) takes the folder, walks a
+dropped one itself and reports every file with its path relative to the
+picked folder's parent in one `wuik-files-selected` event. The view and app
+tests import the kit and dispatch that event with plain `File`s and paths,
+so no `FileSystemEntry` or `DataTransfer` mock is needed. Which `.def` file
+is the lifebar (a single `fight.def` nearest the top wins; otherwise the
+user is asked) is pure logic in `resolveCandidates`, tested on its own.
 
 ## The WASM bridges are tested against real, downloaded builds
 
@@ -82,29 +82,20 @@ via `readFileAsBytes` (`src/input/sprite-sheet-folder-input.ts`), which
 uses `FileReader#readAsArrayBuffer` rather than `Blob#arrayBuffer()` — it
 behaves identically under jsdom and in a real browser.
 
-A drop event's `dataTransfer` is stubbed with `Object.defineProperty` in
-`lifebar-folder-input-view.test.ts` rather than built through jsdom's own
-`DataTransfer`, which jsdom does not implement.
-
-`.click()` on a radio input reliably toggles `.checked` but does not
-reliably synthesize a `"change"` event under this project's pinned jsdom
-— the candidate-selection radios in `lifebar-folder-input-view.ts` read
-the selection from a `"click"` listener instead, the same workaround
-`character-viewer-web`'s animation player uses for the same jsdom gap.
+The candidate choice is a `<wuik-radio-group>`: the tests drive it by
+dispatching its own `wuik-change` event, not by clicking a native radio.
 
 ## Testable-by-construction patterns
 
 The read effect (`LifebarFolderInputOptions.readFileBytes`,
-`SpriteSheetFolderInputOptions.readFileBytes`), the drag-and-drop
-entry-walking effect, the lifebar module's fetches
+`SpriteSheetFolderInputOptions.readFileBytes`), the lifebar module's fetches
 (`LifebarFolderInputOptions.bridgeOptions`, forwarded to
 `wasm/lifebar-bridge.ts`), and the sprite sheet's own WASM-loading effect
 (`SpriteSheetFolderInputOptions.loadSpriteSheet`) are the real
 implementations by default, overridable in tests — used to exercise the
 read-error/setup-error/parse-error paths (including a lifebar module that
 fails to start, reported as a parse error) without an actual unreadable
-`File`, a missing WASM build, or a real corrupt `.sff` file, and to
-simulate a dropped folder's contents without a real browser drag gesture.
+`File`, a missing WASM build, or a real corrupt `.sff` file.
 
 ## The preview canvas is tested via an injectable 2D context, not real jsdom drawing
 
@@ -124,13 +115,13 @@ a non-`null` sprite sheet.
 
 ## Simulation controls and overlay are tested as pure logic plus DOM assertions
 
-`src/simulation/simulated-values.test.ts` exercises `detectSimulatableSlots`,
+`src/simulation/simulated-values.test.ts` exercises `detectSimulatableSlots` (the classic `P1 Life Bar` names and the two players of a shared `[Lifebar]`/`[Powerbar]` section),
 `defaultSimulatedValue`, and `clampSimulatedValue` as pure functions —
 including a non-finite (`NaN`) input, which must clamp to the range
 minimum rather than propagate. `simulation-controls.test.ts` and
 `simulation-overlay.test.ts` render into a real DOM (jsdom) and assert on
 the resulting elements/attributes (e.g. the combo slider's `max`, the
-clamped value reflected in both the range and numeric inputs, the fill
+clamped value reflected in the slider's `value` attribute, the fill
 bar's proportional width) rather than only checking the render didn't
 throw. `elements-panel.test.ts` covers the integration point: a section
 with no simulated value gets no overlay, a non-simulatable section gets no
@@ -166,18 +157,30 @@ per the org-wide rationale in roadmap's
 - The app is served via the plain `vite` dev server (`webServer` in
   `playwright.config.ts`), not a build + `vite preview` — see
   `.vibe/decisions/011-visual-regression-served-via-vite-dev-not-build-preview.md`.
-- Two baselines: the composite preview at rest (default simulated values),
-  and again after driving life/power/combo simulation to specific
-  non-default values so each kind's diagnostic overlay is captured too.
-  Each spec waits for the canvas to actually contain decoded, non-transparent
-  pixels before screenshotting — the sprite decode-and-draw is otherwise not
-  observable from the DOM alone.
+- Five baselines: the launch screen; the Preview section at rest (default
+  simulated values); the Preview again after driving the sliders to
+  specific non-default values so each kind's diagnostic overlay is captured
+  too; the Elements section with an element selected; and the Files section.
+  Each spec that loads the fixture waits for the canvas to actually contain
+  decoded, non-transparent pixels before screenshotting -- the sprite
+  decode-and-draw is otherwise not observable from the DOM alone.
 - Runs in CI (`.github/workflows/deploy-pages.yml`) as its own `visual`
   job, separate from the fast `build` job's `Test`/`Lint`/`Build` steps, so
   Playwright's Chromium download/cache never slows that feedback loop.
   `deploy` only runs once both `build` and `visual` pass — a real
   compositing regression blocks publishing the same way a failing unit
   test already does.
+- Runs inside Playwright's own published Docker image
+  (`mcr.microsoft.com/playwright`, pinned by digest to the exact
+  `@playwright/test` version), not on the bare runner. Every baseline must
+  be regenerated through that same image, never a bare local
+  `npm run test:visual:update`, or its font rendering won't match what CI
+  produces. Run as your own user so the files it writes are yours:
+  ```sh
+  docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work --ipc=host \
+    mcr.microsoft.com/playwright:v1.62.1-noble \
+    npm run test:visual:update
+  ```
 - A failing diff uploads `test-results/` (actual/expected/diff images) as
   a CI artifact. Updating a baseline is always its own deliberate
   `--update-snapshots` commit, reviewed like any other change.
