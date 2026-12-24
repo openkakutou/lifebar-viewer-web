@@ -255,6 +255,11 @@ wuik-app-shell {
   .app-version {
     display: none;
   }
+
+  /* The actions sit under the name, from the left, as one row. */
+  .workspace-shell__actions {
+    margin-left: 0;
+  }
 }
 
 /*
@@ -313,10 +318,19 @@ wuik-app-shell {
  */
 .preview-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 22rem;
+  /* The states keep what their rows need (18rem) and no more on a medium screen: the stage takes the rest. */
+  grid-template-columns: minmax(0, 1fr) clamp(18rem, 26vw, 22rem);
   gap: var(--wuik-space-3);
   height: 100%;
   min-height: 0;
+}
+
+/*
+ * The stage's panel is padded by half as much: the picture is what the section
+ * is for, and the kit's panel padding (a token) is 16px on each side.
+ */
+.preview-layout__stage {
+  --wuik-space-4: var(--wuik-space-2);
 }
 
 .preview-layout__stage,

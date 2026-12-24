@@ -63,7 +63,10 @@
     "openLifebar": "Open another lifebar…",
     "openDialog": {
       "heading": "Open another lifebar"
-    }
+    },
+    "shortcuts": "Shortcuts",
+    "openLifebarShort": "Open…",
+    "helpLabel": "Help: {{section}}"
   },
   "preview": {
     "valuesHeading": "States to try",
@@ -135,6 +138,7 @@
     },
     "life": "Life",
     "hit": "Hit",
+    "hitOf": "Hit, {{player}}",
     "power": "Power",
     "level": "Level",
     "guard": "Guard",
@@ -196,5 +200,15 @@
     "save": "Save as PNG",
     "saved": "Saved {{name}}.",
     "failed": "The picture could not be exported: {{message}}"
+  },
+  "shortcuts": {
+    "heading": "Keyboard shortcuts",
+    "action": {
+      "hit1": "Hit Player 1",
+      "hit2": "Hit Player 2",
+      "message1": "Send the message for Player 1",
+      "message2": "Send the message for Player 2",
+      "savePicture": "Save the picture as PNG"
+    }
   }
 }

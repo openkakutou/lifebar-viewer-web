@@ -6,7 +6,6 @@
 // The choice between several `.def` files is a `<wuik-radio-group>` with a
 // `<wuik-button>` to confirm it, and "choose a different folder" a ghost
 // `<wuik-button>`: every control is a kit component, none a bare native one.
-import type { WuikFileDropZoneElement } from "@openkakutou/web-ui-kit";
 import { onLocaleChange, t } from "../i18n/i18n.ts";
 import type { LifebarDocument } from "../lifebar/document.ts";
 import type { GatheredFile } from "./folder-entries.ts";
@@ -324,9 +323,7 @@ export function renderLifebarFolderInput(
   const hint = document.createElement("span");
   hint.className = "lifebar-folder-input__hint";
 
-  const dropZone = document.createElement(
-    "wuik-file-drop-zone",
-  ) as unknown as WuikFileDropZoneElement;
+  const dropZone = document.createElement("wuik-file-drop-zone");
   dropZone.className = "lifebar-folder-input__dropzone";
   dropZone.setAttribute("directory", "");
   dropZone.append(label, hint);

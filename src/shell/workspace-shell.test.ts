@@ -10,6 +10,7 @@ import {
   resetSffSpriteSheetForTests,
   setSffSpriteSheet,
 } from "../document/sff-sprite-sheet-store.ts";
+import { initAppI18n } from "../i18n/i18n.ts";
 import { resetLifebarBridgeForTests } from "../wasm/lifebar-bridge.ts";
 import { lifebarWasmTestOptions } from "../wasm/lifebar-wasm-test-options.ts";
 import { type LifebarSource, renderWorkspaceShell } from "./workspace-shell.ts";
@@ -115,7 +116,11 @@ describe("renderWorkspaceShell", () => {
       "Files",
     ]);
     for (const header of headers) {
-      expect(header.getAttribute("description")?.length).toBeGreaterThan(20);
+      // One line: the sentence is in a "?" help hint beside the heading, not under it.
+      expect(header.hasAttribute("description")).toBe(false);
+      const hint = header.querySelector('wuik-help-hint[slot="help"]');
+      expect(hint?.textContent?.length).toBeGreaterThan(20);
+      expect(hint?.getAttribute("label")).toMatch(/^Help: /);
     }
   });
 
@@ -386,5 +391,195 @@ describe("renderWorkspaceShell", () => {
 
     expect(dialog.querySelector("wuik-file-drop-zone")).not.toBe(first);
     expect(dialog.querySelectorAll("wuik-file-drop-zone")).toHaveLength(1);
+  });
+
+  describe("the toolbar on a narrow screen", () => {
+    let matches = false;
+    let listener: (event: { matches: boolean }) => void = () => {};
+    function stubViewport(narrow: boolean): void {
+      matches = narrow;
+      vi.stubGlobal(
+        "matchMedia",
+        vi.fn(() => ({
+          get matches() {
+            return matches;
+          },
+          addEventListener: (_: string, fn: typeof listener) => {
+            listener = fn;
+          },
+          removeEventListener: () => {},
+        })),
+      );
+    }
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+    const button = (root: HTMLElement, action: string) =>
+      root.querySelector(`[data-action="${action}"]`) as HTMLElement;
+
+    it("keeps the long text of Open on a wide screen and shows 'Open…' on a narrow one, the full text staying its name", () => {
+      stubViewport(false);
+      const wide = mount().root;
+      expect(button(wide, "open-lifebar").textContent).toBe(
+        "Open another lifebar…",
+      );
+      expect(button(wide, "open-lifebar").hasAttribute("aria-label")).toBe(
+        false,
+      );
+      document.body.innerHTML = "";
+      stubViewport(true);
+      const narrow = mount().root;
+      expect(button(narrow, "open-lifebar").textContent).toBe("Open…");
+      expect(button(narrow, "open-lifebar").getAttribute("aria-label")).toBe(
+        "Open another lifebar…",
+      );
+    });
+
+    it("shows the shortcuts button as a keyboard icon on a narrow screen, named in full, and follows the screen both ways", () => {
+      stubViewport(true);
+      const { root } = mount();
+      expect(button(root, "shortcuts").hasAttribute("icon")).toBe(true);
+      expect(button(root, "shortcuts").textContent).toBe("⌨");
+      expect(button(root, "shortcuts").getAttribute("aria-label")).toBe(
+        "Shortcuts",
+      );
+      listener({ matches: false });
+      expect(button(root, "shortcuts").hasAttribute("icon")).toBe(false);
+      expect(button(root, "shortcuts").textContent).toBe("Shortcuts");
+      expect(button(root, "open-lifebar").textContent).toBe(
+        "Open another lifebar…",
+      );
+    });
+  });
+
+  describe("the keyboard shortcuts", () => {
+    const press = (name: string, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", {
+        key: name,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      document.body.dispatchEvent(event);
+      return event;
+    };
+    const life = (root: HTMLElement, side: number) =>
+      root
+        .querySelector(`wuik-slider[data-control="life-${side}"]`)
+        ?.getAttribute("value");
+
+    it("has a Shortcuts button that opens the kit's panel listing the five actions with their keys", () => {
+      const { root } = mount();
+      const button = root.querySelector(
+        '[data-action="shortcuts"]',
+      ) as HTMLElement;
+      const dialog = root.querySelector(
+        ".workspace-shell__shortcuts-dialog",
+      ) as HTMLElement;
+      expect(button.textContent).toBe("Shortcuts");
+      expect(dialog.hasAttribute("open")).toBe(false);
+
+      button.click();
+
+      expect(dialog.hasAttribute("open")).toBe(true);
+      const panel = dialog.querySelector(
+        "wuik-shortcuts-panel",
+      ) as HTMLElement & {
+        manager?: { list(): Array<{ id: string; key: string }> };
+      };
+      expect(panel.manager?.list().map((b) => [b.id, b.key])).toEqual([
+        ["hit-1", "1"],
+        ["hit-2", "2"],
+        ["message-1", "3"],
+        ["message-2", "4"],
+        ["save-picture", "S"],
+      ]);
+    });
+
+    it("names the actions in the language in use, and again when it changes", async () => {
+      const instance = await initAppI18n();
+      await instance.changeLanguage("fr");
+      const { root } = mount();
+      const panel = root.querySelector(
+        "wuik-shortcuts-panel",
+      ) as HTMLElement & { manager?: { list(): Array<{ label: string }> } };
+      expect(panel.manager?.list().map((b) => b.label)[0]).toBe(
+        "Coup sur le Joueur 1",
+      );
+      await instance.changeLanguage("en");
+      expect(panel.manager?.list()[0]?.label).toBe("Hit Player 1");
+    });
+
+    it("hit a player from anywhere on the Preview section, and keep the page's own keys", () => {
+      const { root, handle } = mount();
+      setLifebarDocument(lifebar);
+      handle.showLifebar(source());
+      expect(life(root, 0)).toBe("72");
+
+      const hit = press("1");
+      const browser = press("1", { metaKey: true });
+      const space = press(" ");
+
+      expect(life(root, 0)).toBe("52");
+      expect(life(root, 1)).toBe("45");
+      expect(hit.defaultPrevented).toBe(true);
+      expect(browser.defaultPrevented).toBe(false);
+      expect(space.defaultPrevented).toBe(false);
+      press("2");
+      expect(life(root, 1)).toBe("25");
+    });
+
+    it("do nothing while another section is shown: a hit nobody sees is not wanted", () => {
+      const { root, handle } = mount();
+      setLifebarDocument(lifebar);
+      handle.showLifebar(source());
+      (
+        root
+          .querySelectorAll("wuik-tabs")[0]
+          ?.shadowRoot?.querySelectorAll('[role="tab"]')[2] as HTMLElement
+      ).click();
+
+      const event = press("1");
+
+      expect(life(root, 0)).toBe("72");
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("save the picture as its button does, once the preview exists", async () => {
+      const { root, handle } = mount();
+      setLifebarDocument(lifebar);
+      handle.showLifebar(source());
+      await vi.waitFor(
+        () =>
+          expect(
+            root.querySelector('[data-control="export-save"]'),
+          ).not.toBeNull(),
+        { timeout: 15000 },
+      );
+      const save = root.querySelector(
+        '[data-control="export-save"]',
+      ) as HTMLElement;
+      const clicked = vi.fn();
+      save.addEventListener("click", clicked);
+
+      const event = press("s");
+
+      expect(clicked).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBe(true);
+      expect(save.title).toBe("Save as PNG (S)");
+    });
+
+    it("are not doubled when the workspace is drawn again", () => {
+      const first = mount();
+      setLifebarDocument(lifebar);
+      first.handle.showLifebar(source());
+      document.body.innerHTML = "";
+      const second = mount();
+      second.handle.showLifebar(source());
+
+      press("1");
+
+      expect(life(second.root, 0)).toBe("52");
+    });
   });
 });

@@ -3,7 +3,12 @@
 // preview at once; the widgets are built once and brought back in line with
 // the controls after each change (a Hit moves its side's slider), so focus
 // stays where the user left it.
+import {
+  type ShortcutManager,
+  attachListNavigation,
+} from "@openkakutou/web-ui-kit";
 import { t } from "../i18n/i18n.ts";
+import { bindShortcutLabel } from "../shortcuts/shortcut-label.ts";
 import {
   type CallName,
   type LifebarFeatures,
@@ -31,6 +36,16 @@ export interface StateControlsOptions {
   prepareMessage(side: 0 | 1, id: MessageId): void;
   /** A control changed the state: draw it now. */
   onChange(): void;
+  /** Shows the live key of the Hit and Send buttons when given. */
+  shortcutManager?: ShortcutManager;
+}
+
+/** What the keyboard shortcuts call: the same as pressing the button. */
+export interface StateControlsHandle {
+  /** Hits a side: a fifth of its life, and its hit reaction. */
+  hit(side: 0 | 1): void;
+  /** Sends the message chosen for a side; false (and nothing sent) for a lifebar with no [Action] section. */
+  sendMessage(side: 0 | 1): boolean;
 }
 
 const SIDES = [0, 1] as const;
@@ -211,10 +226,14 @@ function setAttribute(element: HTMLElement, name: string, value: string): void {
   if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
+/** What stops the arrow-key navigation a root was given by its last render (the root outlives a render). */
+const stopNavigationOf = new WeakMap<HTMLElement, () => void>();
+
 export function renderStateControls(
   root: HTMLElement,
   options: StateControlsOptions,
-): void {
+): StateControlsHandle {
+  stopNavigationOf.get(root)?.();
   root.replaceChildren();
   const { controls, features } = options;
   const syncs: Sync[] = [];
@@ -277,6 +296,30 @@ export function renderStateControls(
     return element;
   }
 
+  /** The button's title and key hint are its action's live key, when the app gives a manager. */
+  function showKey(
+    element: HTMLElement,
+    actionId: string,
+    baseLabel: string,
+  ): void {
+    if (options.shortcutManager !== undefined) {
+      bindShortcutLabel(element, options.shortcutManager, actionId, baseLabel);
+    }
+  }
+
+  function hit(side: 0 | 1): void {
+    hitSide(controls, side, options.currentTick());
+  }
+
+  /** The message chosen in the select, sent for a side. */
+  let chosen: MessageId = MESSAGE_KINDS[0].id;
+  function send(side: 0 | 1): boolean {
+    if (!features.action) return false;
+    options.prepareMessage(side, chosen);
+    sendMessage(controls, side, chosen, options.currentTick());
+    return true;
+  }
+
   function button(
     parent: HTMLElement,
     name: string,
@@ -331,9 +374,18 @@ export function renderStateControls(
         controls.sides[side].life = value;
       },
     );
-    button(line, `hit-${side}`, t("controls.hit", "Hit"), () =>
-      hitSide(controls, side, options.currentTick()),
+    const hitButton = button(
+      line,
+      `hit-${side}`,
+      t("controls.hit", "Hit"),
+      () => hit(side),
     );
+    // Two buttons that both say "Hit" tell a screen reader nothing: name the player.
+    const hitName = t("controls.hitOf", "Hit, {{player}}", {
+      player: sideName(side),
+    });
+    hitButton.setAttribute("aria-label", hitName);
+    showKey(hitButton, `hit-${side + 1}`, hitName);
   }
 
   // --- Power and its levels ---------------------------------------------------
@@ -387,7 +439,6 @@ export function renderStateControls(
 
   // --- [Action] messages, sent for a side and slid in and out as in a match ---------
   const messages = group(root, "messages", t("controls.messages", "Messages"));
-  let chosen: MessageId = MESSAGE_KINDS[0].id;
   const kind = select(
     messages,
     "message",
@@ -411,11 +462,16 @@ export function renderStateControls(
         player: sideName(side),
       }),
       () => {
-        options.prepareMessage(side, chosen);
-        sendMessage(controls, side, chosen, options.currentTick());
+        send(side);
       },
     ),
   );
+  for (const side of SIDES) {
+    const sendButton = sendButtons[side];
+    if (sendButton !== undefined) {
+      showKey(sendButton, `message-${side + 1}`, sendButton.textContent ?? "");
+    }
+  }
   const clearButton = button(
     messageButtons,
     "message-clear",
@@ -661,4 +717,20 @@ export function renderStateControls(
   }
 
   for (const sync of syncs) sync();
+
+  // The group headings are rows of the kit's: one stop of the Tab key, the
+  // arrow keys, Home, End and typing a name walk them.
+  stopNavigationOf.set(root, attachListNavigation(root));
+
+  return {
+    hit(side) {
+      hit(side);
+      changed();
+    },
+    sendMessage(side) {
+      const sent = send(side);
+      if (sent) changed();
+      return sent;
+    },
+  };
 }

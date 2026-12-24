@@ -1,0 +1,13 @@
+- dialog "Keyboard shortcuts":
+  - text: Keyboard shortcuts Hit Player 1 1
+  - button "Rebind Hit Player 1"
+  - text: Hit Player 2 2
+  - button "Rebind Hit Player 2"
+  - text: Send the message for Player 1 3
+  - button "Rebind Send the message for Player 1"
+  - text: Send the message for Player 2 4
+  - button "Rebind Send the message for Player 2"
+  - text: Save the picture as PNG S
+  - button "Rebind Save the picture as PNG"
+  - status
+  - button "Close"

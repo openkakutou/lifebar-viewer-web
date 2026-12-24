@@ -1,0 +1,7 @@
+- tabpanel "Files":
+  - heading "Files" [level=1]
+  - 'button "Help: Files"': "?"
+  - text: "Files Lifebar file fight.def Sprite sheet Sprite sheet: v1-basic.sff (1 group). Preview Sheet drawn lifebar-pack/v1-basic.sff Recognized sections (5) Files Lifebar Powerbar Face Time Skipped sections (1)"
+  - paragraph: The viewer does not draw these sections, so they are left out of the preview.
+  - list:
+    - listitem: /line \d+ \[Info\]/

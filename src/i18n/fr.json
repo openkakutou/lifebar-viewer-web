@@ -63,7 +63,10 @@
     "openLifebar": "Ouvrir une autre barre de vie…",
     "openDialog": {
       "heading": "Ouvrir une autre barre de vie"
-    }
+    },
+    "shortcuts": "Raccourcis",
+    "openLifebarShort": "Ouvrir…",
+    "helpLabel": "Aide : {{section}}"
   },
   "preview": {
     "valuesHeading": "États à essayer",
@@ -135,6 +138,7 @@
     },
     "life": "Vie",
     "hit": "Coup",
+    "hitOf": "Coup, {{player}}",
     "power": "Puissance",
     "level": "Niveau",
     "guard": "Garde",
@@ -196,5 +200,15 @@
     "save": "Enregistrer en PNG",
     "saved": "{{name}} enregistré.",
     "failed": "L'image n'a pas pu être exportée : {{message}}"
+  },
+  "shortcuts": {
+    "heading": "Raccourcis clavier",
+    "action": {
+      "hit1": "Coup sur le Joueur 1",
+      "hit2": "Coup sur le Joueur 2",
+      "message1": "Envoyer l’annonce pour le Joueur 1",
+      "message2": "Envoyer l’annonce pour le Joueur 2",
+      "savePicture": "Enregistrer l’image en PNG"
+    }
   }
 }

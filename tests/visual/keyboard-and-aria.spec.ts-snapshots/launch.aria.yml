@@ -1,0 +1,21 @@
+- button "Switch to dark mode": Dark
+- combobox "Language":
+  - option "English" [selected]
+  - option "Français"
+- banner:
+  - heading "Lifebar Viewer" [level=1]
+  - paragraph: See a MUGEN or Ikemen GO lifebar the way a match shows it, try its states, and check what it is made of.
+- button "Select a lifebar folder (containing its .def-style file, e.g. fight.def) …or drag and drop a lifebar folder here":
+  - text: ""
+  - status
+- status
+- list:
+  - listitem:
+    - strong: Preview
+    - text: ": see the lifebar as a match draws it and try its states: life, power, timer, rounds, combo and calls."
+  - listitem:
+    - strong: Elements
+    - text: ": list every part the viewer recognized and see where the preview draws it."
+  - listitem:
+    - strong: Files
+    - text: ": check the lifebar file, its sprite sheet and the sections that were skipped."

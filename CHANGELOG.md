@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-24
+
+### Added
+
+- Keyboard shortcuts through the kit's shortcut manager, with its panel in a dialog (the toolbar's "Shortcuts" button), rebindable as in the other apps: 1 and 2 hit Player 1 and Player 2, 3 and 4 send the chosen message for each, S saves the picture as a PNG. They act while the Preview is shown, leave the page's own keys alone (a field, a list, a select, a browser combination) and show their key on their button (title and `aria-keyshortcuts`).
+- On a screen as narrow as a phone (390 px) the toolbar takes two rows: the name of the app and of the lifebar, then the four actions in one row ("Open…", a keyboard icon for the shortcuts, the theme, the language); each keeps its full text as its accessible name.
+- The states' group headings (Life, Power, Combo hits…) are one stop of the Tab key, walked with the arrow keys, Home and End: the Preview took 43 presses of Tab to cross, it takes 36. The Hit buttons name their player ("Hit, Player 1"), as two buttons that both said "Hit" told a screen reader nothing.
+- The accessibility tree of the first screen, the toolbar, the three sections and the two dialogs is kept as tests (`tests/visual/keyboard-and-aria.spec.ts`), with the shortcuts and the height of the toolbar at 390 px.
+
+### Changed
+
+- The preview is larger: each section's title is one line, as in the stage viewer (its sentence is in a "?" help hint beside it), the stage's panel is padded by half as much and the states keep 18 to 22 rem. The picture is 848 pixels wide at 1440 by 900 (it was 794), 572 at 1024 by 768 (492), 348 at 390 (332).
+- Uses web-ui-kit 0.28.0 and the lifebar library v0.17.0. The app drops its casts of the kit's elements (`wuik-locale-switcher`, `wuik-file-drop-zone`): the kit types every element.
+- The visual baselines are held to 0.02% of their pixels (as lifebar-editor and stage-editor), not the preset's 2%, with the toolbar's version at one width in a screenshot (`tests/visual/screenshot.css`); every baseline was made again in the pinned container.
+
 ## [0.15.0] - 2026-12-24
 
 ### Added
@@ -138,7 +153,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and styling, with a visible error message shown instead of a blank page if the design assets fail to load.
 
-[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.12.0...v0.13.0

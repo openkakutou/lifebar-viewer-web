@@ -1,6 +1,8 @@
 // The picture export beside the preview: a size, a transparent ground, a
 // button, and a line that says what happened.
+import type { ShortcutManager } from "@openkakutou/web-ui-kit";
 import { t } from "../i18n/i18n.ts";
+import { bindShortcutLabel } from "../shortcuts/shortcut-label.ts";
 import {
   type PictureSize,
   pictureFileName,
@@ -16,11 +18,15 @@ export interface ExportControlsOptions {
   exportPicture(request: PictureRequest): Promise<Blob>;
   /** Hands the picture to the browser; injectable for tests. */
   save?(blob: Blob, name: string): void;
+  /** Shows the live key of the Save button when given. */
+  shortcutManager?: ShortcutManager;
 }
 
 export interface ExportControlsHandle {
   /** The stage changed size or the lifebar changed: offer the sizes as they are now. */
   refresh(): void;
+  /** Saves the picture as pressing the button does (nothing while an export is going on). */
+  save(): void;
 }
 
 function sizeLabel(size: PictureSize): string {
@@ -122,7 +128,21 @@ export function renderExportControls(
     }
   });
 
+  if (options.shortcutManager !== undefined) {
+    bindShortcutLabel(
+      button,
+      options.shortcutManager,
+      "save-picture",
+      t("export.save", "Save as PNG"),
+    );
+  }
+
   refresh();
   root.append(select, ground, button, status);
-  return { refresh };
+  return {
+    refresh,
+    save() {
+      button.click();
+    },
+  };
 }

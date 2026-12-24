@@ -9,10 +9,7 @@
 // section lists what the lifebar is made of; selecting an element there
 // outlines it where the preview draws it. The sections stay mounted when
 // hidden, so a selection and the states survive a switch.
-import type {
-  TabChangeDetail,
-  WuikLocaleSwitcherElement,
-} from "@openkakutou/web-ui-kit";
+import type { TabChangeDetail } from "@openkakutou/web-ui-kit";
 import { getLifebarDocument } from "../document/lifebar-document-store.ts";
 import { getSffSpriteSheet } from "../document/sff-sprite-sheet-store.ts";
 import {
@@ -35,7 +32,10 @@ import {
   renderLifebarFolderInput,
 } from "../input/lifebar-folder-input-view.ts";
 import { readFileAsBytes } from "../input/sprite-sheet-folder-input.ts";
-import { renderExportControls } from "../preview/export-controls.ts";
+import {
+  type ExportControlsHandle,
+  renderExportControls,
+} from "../preview/export-controls.ts";
 import { pictureSizes } from "../preview/export-picture.ts";
 import {
   type LifebarPreview,
@@ -46,9 +46,17 @@ import {
   defaultMatchControls,
 } from "../preview/match-state.ts";
 import { standInSize } from "../preview/stand-in.ts";
-import { renderStateControls } from "../preview/state-controls.ts";
+import {
+  type StateControlsHandle,
+  renderStateControls,
+} from "../preview/state-controls.ts";
 import { type Unsupported, findUnsupported } from "../preview/unsupported.ts";
 import { collectViewFiles } from "../preview/view-files.ts";
+import { appShortcutManager } from "../shortcuts/app-shortcut-manager.ts";
+import {
+  handleAppShortcutKeydown,
+  registerAppShortcuts,
+} from "../shortcuts/app-shortcuts.ts";
 import {
   type LifebarBridgeOptions,
   closeLifebarView,
@@ -135,6 +143,7 @@ let currentStopFollowingViewport: (() => void) | undefined;
 let currentPreview: LifebarPreview | undefined;
 let currentViewHandle: number | undefined;
 let currentStopWatchingStage: (() => void) | undefined;
+let currentStopShortcuts: (() => void) | undefined;
 
 /** Calls `onResize` whenever `element` changes size; returns the function that stops. */
 function watchSize(element: HTMLElement, onResize: () => void): () => void {
@@ -155,17 +164,15 @@ function closeCurrentView(): void {
 }
 
 /**
- * Keeps `tabs` vertical on a wide viewport and horizontal on a narrow one,
- * following the viewport live. Returns the function that stops following.
- * `window.matchMedia` is absent in some test environments: the list then
- * simply stays vertical.
+ * Calls `apply(narrow)` now and each time the viewport crosses the narrow
+ * width: `tabs` are vertical on a wide viewport and horizontal on a narrow
+ * one, and the toolbar's actions take their short text on a narrow one.
+ * Returns the function that stops following. `window.matchMedia` is absent in
+ * some test environments: the viewport then counts as wide.
  */
-function followNarrowViewport(tabs: HTMLElement): () => void {
+function followNarrowViewport(apply: (narrow: boolean) => void): () => void {
   if (typeof window.matchMedia !== "function") return () => {};
   const query = window.matchMedia(NARROW_VIEWPORT_QUERY);
-  const apply = (narrow: boolean): void => {
-    tabs.setAttribute("orientation", narrow ? "horizontal" : "vertical");
-  };
   const onChange = (event: { matches: boolean }): void => apply(event.matches);
   apply(query.matches);
   query.addEventListener("change", onChange);
@@ -189,6 +196,8 @@ interface Section {
   /** The `<wuik-tab-panel>` itself -- what `<wuik-tabs>` toggles `hidden` on. */
   panel: HTMLElement;
   header: HTMLElement;
+  /** The "?" beside the heading, holding the section's sentence. */
+  hint: HTMLElement;
   /** Where the section's own content goes, under its header. */
   content: HTMLElement;
 }
@@ -205,13 +214,18 @@ function createSection(
   frame.className = "workspace-shell__section-content";
 
   const header = document.createElement("wuik-section-header");
+  // The sentence is a help hint beside the heading, so the header is one line
+  // and the preview has the room.
+  const hint = document.createElement("wuik-help-hint");
+  hint.slot = "help";
+  header.appendChild(hint);
   const content = document.createElement("div");
   content.className = `workspace-shell__section-body workspace-shell__section-body--${definition.id}`;
 
   frame.append(header, content);
   panel.appendChild(frame);
   tabs.appendChild(panel);
-  return { definition, panel, header, content };
+  return { definition, panel, header, hint, content };
 }
 
 function translateHeader(section: Section): void {
@@ -220,10 +234,13 @@ function translateHeader(section: Section): void {
     "heading",
     t(definition.labelKey, definition.labelDefault),
   );
-  header.setAttribute(
-    "description",
-    t(definition.helpKey, definition.helpDefault),
+  section.hint.setAttribute(
+    "label",
+    t("shell.helpLabel", "Help: {{section}}", {
+      section: t(definition.labelKey, definition.labelDefault),
+    }),
   );
+  section.hint.textContent = t(definition.helpKey, definition.helpDefault);
 }
 
 /**
@@ -293,6 +310,8 @@ export function renderWorkspaceShell(
   currentUnsubscribeLocaleChange = undefined;
   currentStopFollowingViewport?.();
   currentStopFollowingViewport = undefined;
+  currentStopShortcuts?.();
+  currentStopShortcuts = undefined;
   closeCurrentView();
   root.replaceChildren();
 
@@ -326,6 +345,19 @@ export function renderWorkspaceShell(
     "open-lifebar",
     t("shell.openLifebar", "Open another lifebar…"),
   );
+  // On a narrow screen the toolbar's actions fit one row with a short text
+  // here; the full text stays the accessible name (label in name).
+  let narrow = false;
+  function showOpenLabel(): void {
+    const full = t("shell.openLifebar", "Open another lifebar…");
+    if (narrow) {
+      openButton.textContent = t("shell.openLifebarShort", "Open…");
+      openButton.setAttribute("aria-label", full);
+    } else {
+      openButton.textContent = full;
+      openButton.removeAttribute("aria-label");
+    }
+  }
 
   const openDialog = document.createElement("wuik-dialog");
   openDialog.className = "workspace-shell__open-dialog";
@@ -339,14 +371,54 @@ export function renderWorkspaceShell(
   const openInputContainer = document.createElement("div");
   openDialog.appendChild(openInputContainer);
 
-  const localeSwitcher = document.createElement(
-    "wuik-locale-switcher",
-  ) as unknown as WuikLocaleSwitcherElement;
+  const localeSwitcher = document.createElement("wuik-locale-switcher");
   localeSwitcher.className = "locale-switcher";
   localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
   localeSwitcher.i18n = getI18n();
 
-  actions.append(openButton, openDialog, createThemeSwitch(), localeSwitcher);
+  // The keyboard shortcuts: a button opening the kit's panel (it lists and
+  // rebinds them), in a dialog as the other apps do.
+  const shortcutsButton = document.createElement("wuik-button");
+  shortcutsButton.setAttribute("variant", "secondary");
+  shortcutsButton.dataset.action = "shortcuts";
+  const shortcutsDialog = document.createElement("wuik-dialog");
+  shortcutsDialog.className = "workspace-shell__shortcuts-dialog";
+  const shortcutsHeading = document.createElement("span");
+  shortcutsHeading.slot = "heading";
+  const shortcutsPanel = document.createElement("wuik-shortcuts-panel");
+  // The actions are named in the language now in use (they were registered
+  // when the module loaded, before the language was known).
+  registerAppShortcuts(appShortcutManager);
+  shortcutsPanel.manager = appShortcutManager;
+  shortcutsDialog.append(shortcutsHeading, shortcutsPanel);
+  function showShortcutsText(): void {
+    const full = t("shell.shortcuts", "Shortcuts");
+    // A glyph on a narrow screen, the full text staying its accessible name.
+    if (narrow) {
+      shortcutsButton.setAttribute("icon", "");
+      shortcutsButton.textContent = "⌨";
+      shortcutsButton.setAttribute("aria-label", full);
+    } else {
+      shortcutsButton.removeAttribute("icon");
+      shortcutsButton.textContent = full;
+      shortcutsButton.removeAttribute("aria-label");
+    }
+    shortcutsHeading.textContent = t("shortcuts.heading", "Keyboard shortcuts");
+  }
+  showOpenLabel();
+  showShortcutsText();
+  shortcutsButton.addEventListener("click", () => {
+    shortcutsDialog.toggleAttribute("open", true);
+  });
+
+  actions.append(
+    openButton,
+    openDialog,
+    shortcutsButton,
+    shortcutsDialog,
+    createThemeSwitch(),
+    localeSwitcher,
+  );
   toolbarRow.append(brand, lifebarName, actions);
   toolbar.appendChild(toolbarRow);
   shell.appendChild(toolbar);
@@ -355,7 +427,16 @@ export function renderWorkspaceShell(
   const tabs = document.createElement("wuik-tabs");
   tabs.setAttribute("orientation", "vertical");
   tabs.className = "workspace-shell__nav";
-  currentStopFollowingViewport = followNarrowViewport(tabs);
+  currentStopFollowingViewport = followNarrowViewport((isNarrow) => {
+    narrow = isNarrow;
+    let orientation = "vertical";
+    if (isNarrow) {
+      orientation = "horizontal";
+    }
+    tabs.setAttribute("orientation", orientation);
+    showOpenLabel();
+    showShortcutsText();
+  });
 
   // Order matters: `<wuik-tabs>` selects index 0 by default with no
   // programmatic API to change it, so Preview must be created first.
@@ -413,6 +494,8 @@ export function renderWorkspaceShell(
   let spriteSheetState: SpriteSheetState = { kind: "loading" };
   let viewReport: ViewReport | null = null;
   let panelHandle: ElementsPanelHandle | undefined;
+  let stateControls: StateControlsHandle | undefined;
+  let exportControls: ExportControlsHandle | undefined;
   /** What the stage says in place of, or beside, the picture. */
   let stageMessage: {
     kind: "opening" | "error" | "blank";
@@ -481,7 +564,8 @@ export function renderWorkspaceShell(
   }
 
   function refreshControls(): void {
-    renderStateControls(valuesPanel.body, {
+    stateControls = renderStateControls(valuesPanel.body, {
+      shortcutManager: appShortcutManager,
       controls,
       features,
       currentTick: () => currentPreview?.currentTick() ?? 0,
@@ -530,7 +614,11 @@ export function renderWorkspaceShell(
       "preview.valuesHeading",
       "States to try",
     );
-    openButton.textContent = t("shell.openLifebar", "Open another lifebar…");
+    showOpenLabel();
+    // The actions' names follow the language; their keys stay.
+    registerAppShortcuts(appShortcutManager);
+    shortcutsPanel.manager = appShortcutManager;
+    showShortcutsText();
     openHeading.textContent = t(
       "shell.openDialog.heading",
       "Open another lifebar",
@@ -621,13 +709,16 @@ export function renderWorkspaceShell(
     const shown = currentPreview;
     if (shown === undefined) {
       exportHost.replaceChildren();
+      exportControls = undefined;
       return;
     }
     const handle = renderExportControls(exportHost, {
+      shortcutManager: appShortcutManager,
       sizes: () => pictureSizes(localcoordWidth, shown.canvasScale()),
       fileBase: () => lifebarFile,
       exportPicture: (request) => shown.exportPicture(request),
     });
+    exportControls = handle;
     currentStopWatchingStage?.();
     currentStopWatchingStage = watchSize(stageHost, () => handle.refresh());
   }
@@ -659,6 +750,23 @@ export function renderWorkspaceShell(
   });
   focusSectionHeading(preview.panel);
 
+  // What the keys do: the states' own controls and the export button, reached
+  // from anywhere on the page while the Preview is the section shown (a hit
+  // nobody sees is not wanted), the keys the page and its controls use being
+  // left to them.
+  const onKeydown = (event: KeyboardEvent): void => {
+    if (preview.panel.hidden) return;
+    handleAppShortcutKeydown(event, appShortcutManager, {
+      onHit: (side) => stateControls?.hit(side),
+      onMessage: (side) => {
+        stateControls?.sendMessage(side);
+      },
+      onSavePicture: () => exportControls?.save(),
+    });
+  };
+  window.addEventListener("keydown", onKeydown);
+  currentStopShortcuts = () => window.removeEventListener("keydown", onKeydown);
+
   currentUnsubscribeLocaleChange = onLocaleChange(() => {
     translateStaticText();
     refreshControls();
@@ -673,6 +781,7 @@ export function renderWorkspaceShell(
       stageHost.replaceChildren();
       stageNotes.replaceChildren();
       exportHost.replaceChildren();
+      exportControls = undefined;
       controls = defaultMatchControls();
       const loaded = getLifebarDocument();
       features = { guard: false, stun: false, redLife: false, action: false };

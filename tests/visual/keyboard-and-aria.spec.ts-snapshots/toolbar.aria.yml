@@ -1,0 +1,8 @@
+- banner:
+  - text: /Lifebar Viewer v0\.\d+\.\d+ fight\.def/
+  - button "Open another lifebar…"
+  - button "Shortcuts"
+  - button "Switch to dark mode": Dark
+  - combobox "Language":
+    - option "English" [selected]
+    - option "Français"

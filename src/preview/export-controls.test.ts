@@ -1,4 +1,5 @@
 import { type Mock, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAppShortcutManager } from "../shortcuts/app-shortcut-manager.ts";
 import {
   type ExportControlsOptions,
   renderExportControls,
@@ -153,5 +154,46 @@ describe("renderExportControls", () => {
     handle.refresh();
 
     expect(control("export-size").getAttribute("value")).toBe("window");
+  });
+
+  describe("from the keyboard", () => {
+    it("saves the picture as its button does, from the handle", async () => {
+      const handle = render();
+
+      handle.save();
+      await settle();
+
+      expect(exportPicture).toHaveBeenCalledTimes(1);
+      expect(save).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not start a second export while one is going on", async () => {
+      const handle = render();
+
+      handle.save();
+      handle.save();
+      await settle();
+
+      expect(exportPicture).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows its key on the Save button, and follows a rebinding", () => {
+      const data = new Map<string, string>();
+      const manager = createAppShortcutManager({
+        getItem: (key) => data.get(key) ?? null,
+        setItem: (key, value) => void data.set(key, value),
+        removeItem: (key) => void data.delete(key),
+        clear: () => data.clear(),
+        key: () => null,
+        get length() {
+          return data.size;
+        },
+      });
+      render({ shortcutManager: manager });
+
+      expect(control("export-save").title).toBe("Save as PNG (S)");
+      manager.rebind("save-picture", "P");
+      expect(control("export-save").title).toBe("Save as PNG (P)");
+    });
   });
 });

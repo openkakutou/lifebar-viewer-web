@@ -1,10 +1,12 @@
 import { type Mock, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAppShortcutManager } from "../shortcuts/app-shortcut-manager.ts";
 import {
   HIT_REACTION_TICKS,
   type MatchControls,
   defaultMatchControls,
 } from "./match-state.ts";
 import {
+  type StateControlsHandle,
   type StateControlsOptions,
   renderStateControls,
 } from "./state-controls.ts";
@@ -19,8 +21,10 @@ let preparedMessages: string[];
 function render(
   features = { guard: false, stun: false, redLife: false, action: true },
   tick = 40,
-): void {
+  shortcutManager?: StateControlsOptions["shortcutManager"],
+): StateControlsHandle {
   const options: StateControlsOptions = {
+    shortcutManager,
     controls,
     features,
     currentTick: () => tick,
@@ -28,7 +32,7 @@ function render(
     prepareMessage: (side, id) => preparedMessages.push(`${side}:${id}`),
     onChange: changed,
   };
-  renderStateControls(root, options);
+  return renderStateControls(root, options);
 }
 
 function control(name: string): HTMLElement {
@@ -47,6 +51,20 @@ function choose(name: string, value: string): void {
   control(name).dispatchEvent(
     new CustomEvent("wuik-change", { detail: { value }, bubbles: true }),
   );
+}
+
+function memory(): Storage {
+  const data = new Map<string, string>();
+  return {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => void data.set(key, value),
+    removeItem: (key) => void data.delete(key),
+    clear: () => data.clear(),
+    key: () => null,
+    get length() {
+      return data.size;
+    },
+  };
 }
 
 beforeEach(() => {
@@ -380,5 +398,119 @@ describe("renderStateControls, groups", () => {
     if (timer === undefined) throw new Error("no timer");
     expect(control("seconds").getAttribute("value")).toBe("12");
     expect(bodyOf(timer).hidden).toBe(true);
+  });
+
+  describe("the hit and the message from the keyboard", () => {
+    it("hits a side as its Hit button does, from the handle", () => {
+      controls.sides[1].life = 70;
+      const handle = render(undefined, 120);
+
+      handle.hit(1);
+
+      expect(controls.sides[1].life).toBe(50);
+      expect(control("life-1").getAttribute("value")).toBe("50");
+      expect(controls.hitUntil[1]).toBe(120 + HIT_REACTION_TICKS);
+      expect(changed).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends the message chosen for a side as the Send button does, from the handle", () => {
+      const handle = render(undefined, 120);
+      choose("message", "counterHit");
+      changed.mockClear();
+
+      const sent = handle.sendMessage(0);
+
+      expect(sent).toBe(true);
+      expect(preparedMessages).toEqual(["0:counterHit"]);
+      expect(controls.messages[0]).toEqual([
+        { id: "counterHit", startTick: 120 },
+      ]);
+      expect(changed).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends nothing, and says so, for a lifebar with no [Action] section", () => {
+      const handle = render({
+        guard: false,
+        stun: false,
+        redLife: false,
+        action: false,
+      });
+
+      expect(handle.sendMessage(0)).toBe(false);
+      expect(preparedMessages).toEqual([]);
+      expect(controls.messages).toEqual([[], []]);
+    });
+  });
+
+  describe("the buttons' names and keys", () => {
+    it("name the player of each Hit and Send button, as two 'Hit' buttons told a screen reader nothing", () => {
+      render();
+      expect(control("hit-0").getAttribute("aria-label")).toBe("Hit, Player 1");
+      expect(control("hit-1").getAttribute("aria-label")).toBe("Hit, Player 2");
+      expect(control("message-send-1").getAttribute("aria-label")).toBeNull();
+      expect(control("message-send-1").textContent).toBe("Send for Player 2");
+    });
+
+    it("show the live key of their action, and follow a rebinding", () => {
+      const manager = createAppShortcutManager(memory());
+      render(undefined, 40, manager);
+
+      expect(control("hit-0").title).toBe("Hit, Player 1 (1)");
+      expect(control("hit-0").getAttribute("aria-keyshortcuts")).toBe("1");
+      expect(control("message-send-0").title).toBe("Send for Player 1 (3)");
+      manager.rebind("hit-1", "H");
+      expect(control("hit-0").title).toBe("Hit, Player 1 (H)");
+    });
+
+    it("carry no key when the app gives no manager", () => {
+      render();
+      expect(control("hit-0").title).toBe("");
+    });
+  });
+
+  describe("the group headings", () => {
+    const headings = () => [
+      ...root.querySelectorAll<HTMLElement>(
+        "wuik-list-row.state-controls__heading",
+      ),
+    ];
+    const inner = (row: HTMLElement) =>
+      row.shadowRoot?.querySelector("button") as HTMLButtonElement;
+
+    it("are one stop of the Tab key, as a list is, not one each", () => {
+      render();
+      const stops = headings().map((row) => inner(row).tabIndex);
+      expect(stops.filter((index) => index === 0)).toHaveLength(1);
+      expect(stops.filter((index) => index === -1)).toHaveLength(
+        headings().length - 1,
+      );
+    });
+
+    it("are walked with the arrow keys, Home and End", () => {
+      document.body.appendChild(root);
+      render();
+      const [first, second] = headings();
+      inner(first as HTMLElement).focus();
+      inner(first as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowDown",
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      expect((second as HTMLElement).shadowRoot?.activeElement).toBe(
+        inner(second as HTMLElement),
+      );
+      inner(second as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "End",
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      const lastRow = headings().at(-1) as HTMLElement;
+      expect(lastRow.shadowRoot?.activeElement).toBe(inner(lastRow));
+      root.remove();
+    });
   });
 });

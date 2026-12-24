@@ -148,6 +148,16 @@ per the org-wide rationale in roadmap's
 - Extends `web-ui-kit`'s shared Playwright preset
   (`@openkakutou/web-ui-kit/testing/visual-preset`): fixed viewport, forced
   animations/fonts settled, the shared diff threshold.
+- The comparison is held to `maxDiffPixelRatio` 0.0002 (0.02% of a screenshot's
+  pixels), not the preset's 2%, as lifebar-editor and stage-editor: two runs of the
+  whole suite in the pinned container differ by 0 pixels, and 2% let a moved panel
+  or a changed toolbar label pass against an old baseline. The toolbar's version
+  has one width in a screenshot (`tests/visual/screenshot.css`, added by
+  `stylePath`), so that a release moves nothing beside it.
+- `tests/visual/keyboard-and-aria.spec.ts` keeps the accessibility tree of each
+  screen as a YAML file (Playwright's `ariaSnapshot`; delete a file to make it
+  again in the pinned container, then read it) and checks the Tab walk of the
+  states, the shortcuts and the toolbar's height on a 390 px screen.
 - The fixture (`tests/visual/fixtures/lifebar-pack/`) pairs a small,
   purpose-authored `.def` with a byte-for-byte copy of the project's
   existing real `v1-basic.sff` fixture, so the suite drives the real

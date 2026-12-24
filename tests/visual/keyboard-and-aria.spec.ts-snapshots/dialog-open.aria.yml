@@ -1,0 +1,7 @@
+- dialog "Open another lifebar":
+  - text: ""
+  - button "Select a lifebar folder (containing its .def-style file, e.g. fight.def) …or drag and drop a lifebar folder here":
+    - text: ""
+    - status
+  - status
+  - button "Close"

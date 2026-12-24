@@ -1,0 +1,22 @@
+- tabpanel "Elements":
+  - heading "Elements" [level=1]
+  - 'button "Help: Elements"': "?"
+  - heading "In this lifebar (8)" [level=3]
+  - listbox "Elements of the lifebar":
+    - option "Files":
+      - button "Files"
+    - option "Lifebar Player 1":
+      - button "Lifebar Player 1"
+    - option "Lifebar Player 2":
+      - button "Lifebar Player 2"
+    - option "Powerbar Player 1":
+      - button "Powerbar Player 1"
+    - option "Powerbar Player 2":
+      - button "Powerbar Player 2"
+    - option "Face Player 1":
+      - button "Face Player 1"
+    - option "Face Player 2":
+      - button "Face Player 2"
+    - option "Time":
+      - button "Time"
+  - paragraph: Select an element to see what it is made of.

@@ -3,7 +3,6 @@
 // section list (there is nothing to navigate to yet), apart from the theme and
 // language switchers, since a first-time user may not read the language it opened in.
 // See .ux/screens/launch-screen.md.
-import type { WuikLocaleSwitcherElement } from "@openkakutou/web-ui-kit";
 import { getI18n, onLocaleChange, t } from "../i18n/i18n.ts";
 import {
   type LifebarFolderInputViewOptions,
@@ -64,9 +63,7 @@ export function renderLaunchScreen(
   const frame = document.createElement("div");
   frame.className = "launch-screen";
 
-  const localeSwitcher = document.createElement(
-    "wuik-locale-switcher",
-  ) as unknown as WuikLocaleSwitcherElement;
+  const localeSwitcher = document.createElement("wuik-locale-switcher");
   localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
   localeSwitcher.i18n = getI18n();
 
