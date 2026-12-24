@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-24
+
+### Changed
+
+- Takes lifebar v0.24.0: the game's own bitmap fonts (`font/default-3x5.def`, `default-3x5-bold.def`) are drawn by a font of the library's of the same cell instead of nothing, and an animated sprite follows the `Interpolate Offset` of its action (the default lifebar's FIGHT! flies in).
+
 ## [0.18.0] - 2026-12-24
 
 ### Added
@@ -175,7 +181,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and styling, with a visible error message shown instead of a blank page if the design assets fail to load.
 
-[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.15.0...v0.16.0
