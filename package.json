@@ -1,7 +1,7 @@
 {
   "name": "lifebar-viewer-web",
   "private": true,
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Static web viewer for OpenKakutou MUGEN/Ikemen GO lifebars — health/power bar UI, combo counter, round display, with live value simulation.",
   "type": "module",
   "engines": {
@@ -28,6 +28,6 @@
     "vitest": "^4.1.10"
   },
   "dependencies": {
-    "@openkakutou/web-ui-kit": "^0.28.0"
+    "@openkakutou/web-ui-kit": "^0.29.2"
   }
 }

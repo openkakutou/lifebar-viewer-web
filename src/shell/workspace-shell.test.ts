@@ -159,6 +159,41 @@ describe("renderWorkspaceShell", () => {
     );
   });
 
+  it("offers the size of the screenpack for a lifebar that says none of its own, says what it assumes, and keeps the choice", async () => {
+    window.localStorage.removeItem("lifebar-viewer-screenpack");
+    const { root, handle } = mount();
+    setLifebarDocument(lifebar);
+
+    handle.showLifebar(source());
+
+    const choice = root.querySelector<HTMLElement>(
+      ".preview-layout__screenpack",
+    );
+    await vi.waitFor(
+      () => {
+        expect(choice?.hidden).toBe(false);
+        expect(root.querySelector("[data-note='screenpack']")).not.toBeNull();
+      },
+      { timeout: 15000 },
+    );
+    expect(choice?.getAttribute("value")).toBe("320x240");
+    expect(
+      root.querySelector("[data-note='screenpack']")?.textContent,
+    ).toContain("assumed to be 320 × 240");
+
+    choice?.dispatchEvent(
+      new CustomEvent("wuik-change", { detail: { value: "1280x720" } }),
+    );
+
+    expect(window.localStorage.getItem("lifebar-viewer-screenpack")).toBe(
+      "1280x720",
+    );
+    expect(
+      root.querySelector("[data-note='screenpack']")?.textContent,
+    ).toContain("the size you chose");
+    window.localStorage.removeItem("lifebar-viewer-screenpack");
+  });
+
   it("puts the states to try beside the preview, starting at the middle of a match", async () => {
     const { root, handle } = mount();
     setLifebarDocument(lifebar);

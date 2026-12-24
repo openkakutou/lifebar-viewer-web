@@ -663,3 +663,12 @@ wuik-app-shell {
   font-weight: var(--wuik-font-weight-medium);
   color: var(--wuik-color-text-muted);
 }
+
+.preview-layout__screenpack {
+  align-self: flex-end;
+  min-width: 8rem;
+}
+
+.preview-layout__screenpack[hidden] {
+  display: none;
+}

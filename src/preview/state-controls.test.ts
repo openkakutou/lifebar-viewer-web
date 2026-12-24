@@ -167,6 +167,46 @@ describe("renderStateControls", () => {
     expect(prepared).toEqual(["dko"]);
   });
 
+  it("plays the single and the final round's calls with the state the library needs for them", () => {
+    render();
+    controls.round = 4;
+
+    control("call-single").click();
+    expect([controls.round, controls.winsNeeded, controls.call?.name]).toEqual([
+      1,
+      1,
+      "single",
+    ]);
+    control("call-final").click();
+    expect([controls.round, controls.winsNeeded, controls.call?.name]).toEqual([
+      2,
+      2,
+      "final",
+    ]);
+    expect(controls.sides.map((side) => side.roundsWon)).toEqual([1, 1]);
+    control("call-round").click();
+    expect(controls.winsNeeded).toBe(2);
+    expect(prepared).toEqual(["single", "final", "round"]);
+  });
+
+  it("sets the game mode and the values the mode sections show", () => {
+    render();
+
+    choose("game-mode", "versus");
+    choose("win-count-1", "4");
+    slide("elapsed-seconds", 75);
+    choose("match-no", "3");
+    slide("score-1", 4200);
+    choose("ai-level-0", "5");
+
+    expect(controls.gameMode).toBe("versus");
+    expect(controls.winCounts).toEqual([0, 4]);
+    expect(controls.elapsedSeconds).toBe(75);
+    expect(controls.matchNo).toBe(3);
+    expect(controls.scores).toEqual([0, 4200]);
+    expect(controls.aiLevels).toEqual([5, 0]);
+  });
+
   it("offers the seven calls and the side that wins", () => {
     render();
     for (const name of [

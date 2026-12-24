@@ -1,7 +1,4 @@
 {
-  "app": {
-    "languageLabel": "Language"
-  },
   "errors": {
     "designTokensFailedHeading": "{{title}} failed to load",
     "designTokensFailedBody": "The design system's tokens stylesheet didn't load. Try reloading the page; if this keeps happening, please report it."
@@ -78,7 +75,11 @@
     "unsupported": {
       "truetype": "TrueType fonts",
       "rotation": "rotated elements"
-    }
+    },
+    "screenpackLabel": "Size of the screenpack this lifebar is made for",
+    "screenpackFolder": "This lifebar says no size of its own: it is drawn for a screenpack of {{size}}, as {{file}} says.",
+    "screenpackChosen": "This lifebar says no size of its own: it is drawn for a screenpack of {{size}}, the size you chose.",
+    "screenpackAssumed": "This lifebar says no size of its own: its screenpack's size is assumed to be {{size}}. Choose the one it is made for."
   },
   "launchScreen": {
     "intro": "See a MUGEN or Ikemen GO lifebar the way a match shows it, try its states, and check what it is made of.",
@@ -114,6 +115,8 @@
     "player": "Player {{n}}",
     "call": {
       "round": "Round",
+      "single": "Single round",
+      "final": "Final round",
       "fight": "Fight",
       "ko": "K.O.",
       "dko": "Double K.O.",
@@ -190,7 +193,22 @@
       "winHyper": "Win with a hyper",
       "winSpecial": "Win with a special"
     },
-    "messageHold": "Keep messages on screen, to place them"
+    "messageHold": "Keep messages on screen, to place them",
+    "gameMode": "Game mode",
+    "elapsedSeconds": "Time so far, seconds",
+    "matchNo": "Match number",
+    "scoreOf": "Score, {{player}}",
+    "aiLevelOf": "AI level, {{player}}",
+    "winCountOf": "Wins in a row, {{player}}",
+    "gameModes": {
+      "none": "None",
+      "versus": "Versus",
+      "arcade": "Arcade",
+      "training": "Training",
+      "survival": "Survival",
+      "timeattack": "Time attack",
+      "watch": "Watch"
+    }
   },
   "export": {
     "size": "Picture size",

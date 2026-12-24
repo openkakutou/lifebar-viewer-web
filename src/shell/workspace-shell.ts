@@ -45,6 +45,11 @@ import {
   type MatchControls,
   defaultMatchControls,
 } from "../preview/match-state.ts";
+import {
+  SCREENPACK_SIZES,
+  lifebarNamesItsSize,
+  screenpackSizeFromFolder,
+} from "../preview/screenpack.ts";
 import { standInSize } from "../preview/stand-in.ts";
 import {
   type StateControlsHandle,
@@ -373,7 +378,6 @@ export function renderWorkspaceShell(
 
   const localeSwitcher = document.createElement("wuik-locale-switcher");
   localeSwitcher.className = "locale-switcher";
-  localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
   localeSwitcher.i18n = getI18n();
 
   // The keyboard shortcuts: a button opening the kit's panel (it lists and
@@ -461,7 +465,23 @@ export function renderWorkspaceShell(
   stageNotes.className = "preview-layout__notes";
   const exportHost = document.createElement("div");
   exportHost.className = "preview-layout__export";
-  stagePanel.body.append(stageStatus, stageHost, exportHost, stageNotes);
+  // The size of the screenpack the lifebar is made for, offered when the lifebar says no size of its own.
+  const screenpackChoice = document.createElement("wuik-select");
+  screenpackChoice.className = "preview-layout__screenpack";
+  screenpackChoice.hidden = true;
+  for (const [width, height] of SCREENPACK_SIZES) {
+    const option = document.createElement("option");
+    option.value = `${width}x${height}`;
+    option.textContent = `${width} × ${height}`;
+    screenpackChoice.appendChild(option);
+  }
+  stagePanel.body.append(
+    screenpackChoice,
+    stageStatus,
+    stageHost,
+    exportHost,
+    stageNotes,
+  );
   const valuesPanel = panelWithHeading("preview-layout__values");
   const layout = document.createElement("div");
   layout.className = "preview-layout";
@@ -526,8 +546,105 @@ export function renderWorkspaceShell(
     }
   }
 
+  /** The size a lifebar with no size of its own is opened at, and where it comes from. */
+  let screenpack: {
+    size: [number, number];
+    source: "chosen" | "folder" | "assumed";
+    file: string;
+  } = { size: [320, 240], source: "assumed", file: "" };
+  let lastSource: LifebarSource | null = null;
+  const SCREENPACK_KEY = "lifebar-viewer-screenpack";
+
+  function chooseScreenpack(
+    defPath: string,
+    given: Record<string, Uint8Array>,
+  ): void {
+    const saved = window.localStorage.getItem(SCREENPACK_KEY);
+    const chosen = SCREENPACK_SIZES.find(
+      ([width, height]) => `${width}x${height}` === saved,
+    );
+    if (chosen !== undefined) {
+      screenpack = { size: [chosen[0], chosen[1]], source: "chosen", file: "" };
+      return;
+    }
+    const decoder = new TextDecoder();
+    const found = screenpackSizeFromFolder(
+      defPath,
+      Object.keys(given),
+      (path) => {
+        const bytes = given[path];
+        if (bytes === undefined) return null;
+        return decoder.decode(bytes);
+      },
+    );
+    if (found !== null) {
+      screenpack = { size: found.size, source: "folder", file: found.file };
+      return;
+    }
+    screenpack = { size: [320, 240], source: "assumed", file: "" };
+  }
+
+  function showScreenpackChoice(): void {
+    const loaded = getLifebarDocument();
+    const needed = loaded !== null && !lifebarNamesItsSize(loaded.document);
+    screenpackChoice.hidden = !needed;
+    screenpackChoice.setAttribute(
+      "aria-label",
+      t(
+        "preview.screenpackLabel",
+        "Size of the screenpack this lifebar is made for",
+      ),
+    );
+    screenpackChoice.setAttribute(
+      "value",
+      `${screenpack.size[0]}x${screenpack.size[1]}`,
+    );
+  }
+
+  screenpackChoice.addEventListener("wuik-change", (event) => {
+    const value = String(
+      (event as CustomEvent<{ value: string }>).detail.value,
+    );
+    window.localStorage.setItem(SCREENPACK_KEY, value);
+    const [width, height] = value.split("x").map(Number);
+    screenpack = { size: [width, height], source: "chosen", file: "" };
+    showScreenpackChoice();
+    showStageNotes();
+    if (lastSource !== null) void openPreview(lastSource);
+  });
+
+  function screenpackNote(): string {
+    const size = `${screenpack.size[0]} × ${screenpack.size[1]}`;
+    if (screenpack.source === "folder") {
+      return t(
+        "preview.screenpackFolder",
+        "This lifebar says no size of its own: it is drawn for a screenpack of {{size}}, as {{file}} says.",
+        { size, file: screenpack.file },
+      );
+    }
+    if (screenpack.source === "chosen") {
+      return t(
+        "preview.screenpackChosen",
+        "This lifebar says no size of its own: it is drawn for a screenpack of {{size}}, the size you chose.",
+        { size },
+      );
+    }
+    return t(
+      "preview.screenpackAssumed",
+      "This lifebar says no size of its own: its screenpack's size is assumed to be {{size}}. Choose the one it is made for.",
+      { size },
+    );
+  }
+
   function showStageNotes(): void {
     stageNotes.replaceChildren();
+    const loaded = getLifebarDocument();
+    if (loaded !== null && !lifebarNamesItsSize(loaded.document)) {
+      const size = document.createElement("p");
+      size.dataset.note = "screenpack";
+      size.textContent = screenpackNote();
+      stageNotes.appendChild(size);
+    }
     if (currentPreview === undefined) return;
     const standIn = document.createElement("p");
     standIn.textContent = t(
@@ -623,7 +740,6 @@ export function renderWorkspaceShell(
       "shell.openDialog.heading",
       "Open another lifebar",
     );
-    localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
     retranslateSectionTabs(tabs, sections);
     showStageStatus();
     showStageNotes();
@@ -645,10 +761,14 @@ export function renderWorkspaceShell(
       source.relativePath,
       readBytes,
     );
+    lastSource = source;
+    chooseScreenpack(source.relativePath, collected.files);
+    showScreenpackChoice();
     const opened = await openLifebarView(
       source.relativePath,
       collected.files,
       options.bridgeOptions,
+      screenpack.size,
     );
     if (token !== openingToken) {
       if (opened.ok) closeLifebarView(opened.view);

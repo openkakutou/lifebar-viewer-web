@@ -54,6 +54,10 @@ export interface ViewInfo {
   sheet: string;
   /** Whether the lifebar draws its own round calls. */
   calls: boolean;
+  /** [Info] mugenversion and ikemenversion as written, and the ticks a host adds to the start of the KO, double KO and time over calls. */
+  mugenVersion: string;
+  ikemenVersion: string;
+  finishCallDelay: number;
   problems: ViewFileProblem[];
 }
 
@@ -77,6 +81,11 @@ interface OpenKakutouLifebarGlobal {
   openView(
     defPath: string,
     files: Record<string, Uint8Array>,
+  ): RawOpenViewResult;
+  openViewWith(
+    defPath: string,
+    files: Record<string, Uint8Array>,
+    optionsJSON: string,
   ): RawOpenViewResult;
   composeView(
     view: number,
@@ -330,10 +339,20 @@ export async function openLifebarView(
   defPath: string,
   files: Record<string, Uint8Array>,
   options: LifebarBridgeOptions = {},
+  screenpack?: readonly [number, number],
 ): Promise<OpenViewResult> {
   try {
     await ensureGoRuntimeReady(options);
-    const raw = getOpenKakutouLifebar().openView(defPath, files);
+    const library = getOpenKakutouLifebar();
+    // The size of the screenpack a lifebar with no localcoord of its own takes.
+    const raw =
+      screenpack === undefined
+        ? library.openView(defPath, files)
+        : library.openViewWith(
+            defPath,
+            files,
+            JSON.stringify({ motifLocalcoord: screenpack }),
+          );
     if (raw.error !== null) return { ok: false, error: raw.error };
     if (raw.view === null || raw.info === null) {
       return {

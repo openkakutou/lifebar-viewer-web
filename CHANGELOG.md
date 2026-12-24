@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-24
+
+### Added
+
+- The size of the screenpack the lifebar is made for. A lifebar that says no `[Info] localcoord` is drawn at the screenpack's size, which its file does not say: read from the `system.def` of the folder (the lifebar's own folder, then its parents), else assumed 320 × 240, with a select over the preview to choose it (remembered) and a line under the picture saying which. The code is `src/preview/screenpack.ts`, copied from lifebar-editor.
+- "Single round" and "Final round" in the states to try: the round call of a first round that one win decides, and of a round both sides decide with the draw limit reached.
+- The game mode (versus, arcade, training, survival, time attack, watch) and the values the mode sections show: the time so far, the match number, each side's score, AI level and wins in a row, for `[WinCount]`, `[Timer]`, `[Score]`, `[Match]`, `[AILevel]`.
+
+### Changed
+
+- lifebar v0.22.0 and web-ui-kit 0.29.2: the language switcher is named by the kit.
+
 ## [0.16.0] - 2026-12-24
 
 ### Added
@@ -153,7 +165,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and styling, with a visible error message shown instead of a blank page if the design assets fail to load.
 
-[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.13.0...v0.14.0

@@ -64,7 +64,6 @@ export function renderLaunchScreen(
   frame.className = "launch-screen";
 
   const localeSwitcher = document.createElement("wuik-locale-switcher");
-  localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
   localeSwitcher.i18n = getI18n();
 
   const card = document.createElement("div");
@@ -96,7 +95,6 @@ export function renderLaunchScreen(
   });
 
   function translate(): void {
-    localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
     intro.textContent = t(
       "launchScreen.intro",
       "See a MUGEN or Ikemen GO lifebar the way a match shows it, try its states, and check what it is made of.",

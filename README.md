@@ -37,7 +37,7 @@ npm update
 Download a specific version of the shared `lifebar` library's WebAssembly build (needed to read a lifebar file and decode its sprite sheets):
 
 ```sh
-npm run wasm:download:lifebar -- v0.17.0
+npm run wasm:download:lifebar -- v0.22.0
 ```
 <!-- vibe:end:install -->
 

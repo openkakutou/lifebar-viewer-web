@@ -163,16 +163,17 @@ describe("renderApp", () => {
     expect(root.querySelector(".elements-panel")).toBeNull();
   });
 
-  it("offers a locale switcher on the launch screen, labelled for accessibility", () => {
+  it("offers a locale switcher on the launch screen, which the kit names itself", () => {
     const root = document.createElement("div");
 
     renderApp(root, "0.1.0", { designTokensLoaded: () => true });
 
     const switcher = root.querySelector("wuik-locale-switcher");
-    expect(switcher?.getAttribute("label")).toBe("Language");
+    expect(switcher).not.toBeNull();
+    expect(switcher?.hasAttribute("label")).toBe(false);
   });
 
-  it("keeps a locale switcher in the workspace toolbar, labelled for accessibility", async () => {
+  it("keeps a locale switcher in the workspace toolbar, which the kit names itself", async () => {
     const root = document.createElement("div");
     renderApp(root, "0.1.0", { designTokensLoaded: () => true });
     chooseFolder(root, [lifebarFile]);
@@ -184,7 +185,8 @@ describe("renderApp", () => {
     );
 
     const switcher = root.querySelector("wuik-locale-switcher");
-    expect(switcher?.getAttribute("label")).toBe("Language");
+    expect(switcher).not.toBeNull();
+    expect(switcher?.hasAttribute("label")).toBe(false);
     expect(root.querySelector('[slot="toolbar"]')?.contains(switcher)).toBe(
       true,
     );
@@ -219,9 +221,10 @@ describe("renderApp", () => {
 
       await vi.waitFor(
         () => {
+          // The kit names its own switcher; the app's headings follow the language.
           expect(
-            root.querySelector("wuik-locale-switcher")?.getAttribute("label"),
-          ).toBe("Langue");
+            root.querySelector("wuik-section-header")?.getAttribute("heading"),
+          ).not.toBe("Preview");
         },
         { timeout: 15000 },
       );

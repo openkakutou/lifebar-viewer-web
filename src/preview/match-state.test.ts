@@ -26,6 +26,62 @@ function controls(
   return c;
 }
 
+describe("the calls of a round and the mode sections", () => {
+  it("says the draw limit is reached only while the final round's call plays", () => {
+    const final = buildMatchState(
+      controls((c) => {
+        c.round = 2;
+        c.sides[0].roundsWon = 1;
+        c.sides[1].roundsWon = 1;
+        c.call = { name: "final", startTick: 0 };
+      }),
+      noFeatures,
+      0,
+      FACE,
+    );
+    const other = buildMatchState(
+      controls((c) => {
+        c.call = { name: "round", startTick: 0 };
+      }),
+      noFeatures,
+      0,
+      FACE,
+    );
+
+    expect(final.calls[0].call).toBe(1);
+    expect(final.draws).toBe(1);
+    expect(final.maxDraws).toEqual([1, 1]);
+    expect(other.maxDraws).toEqual([-1, -1]);
+    expect(final.persistRounds).toBe(false);
+  });
+
+  it("goes to the library's state: the mode, the wins in a row, the time, the match number, the scores and the AI levels", () => {
+    const state = buildMatchState(
+      controls((c) => {
+        c.gameMode = "versus";
+        c.winCounts = [3, 1];
+        c.elapsedSeconds = 75;
+        c.matchNo = 3;
+        c.scores = [10, 20];
+        c.aiLevels = [0, 6];
+      }),
+      noFeatures,
+      0,
+      FACE,
+    );
+
+    expect(state.mode).toBe("versus");
+    expect(state.winCounts).toEqual([3, 1]);
+    expect(state.elapsedTicks).toBe(4500);
+    expect(state.matchNo).toBe(3);
+    expect(state.scores).toEqual([10, 20]);
+    expect(state.aiLevels).toEqual([0, 6]);
+    expect(
+      buildMatchState(defaultMatchControls(), noFeatures, 0, FACE).mode,
+    ).toBe("");
+  });
+});
+
 describe("defaultMatchControls", () => {
   it("looks like the middle of a match: both sides hurt, one round won, a combo, no call", () => {
     const c = defaultMatchControls();
