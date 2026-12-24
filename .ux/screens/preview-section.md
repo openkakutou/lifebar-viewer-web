@@ -26,3 +26,9 @@ States, in groups folded by the kit's expandable rows (a heading is a button; th
 
 ## Accessibility
 Sliders are native ranges with arrow, Home and End keys; every control has an accessible name that says its side ("Rounds won, Player 1"). Groups are named by their heading.
+
+## The screenpack's size, the single and final rounds, the modes
+- A lifebar that writes no `[Info] localcoord` takes its screenpack's size (`fightscreen.go:4879-4892`). Under the stage a "Picture size" choice offers the sizes found in the folder's `system.def` and the common ones; a note says which size is assumed or chosen, and the choice is remembered (`lifebar-viewer-screenpack`). A lifebar that names its own size shows no choice, only the note.
+- Call buttons now include the single round and the final round (round and wins set to the state each needs: round 1 with both sides one win from the match; a round after the first with both on their draw limit).
+- A "Game mode" choice (versus, arcade, training, survival, watch...) shows the sections of that mode only: `[Timer]` (elapsed seconds), `[Match]` (match number), `[Score]`, `[AILevel]` and `[WinCount]` (a field for each side). A versus match shows only `[WinCount]`.
+- The preview paints the library's `OpFill` op (the round's fade in and fade out) when a state gives `roundTicks` or `fadeOutTicks`; the viewer's own states do not give them yet.

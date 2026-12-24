@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-24
+
+### Added
+
+- The preview paints the library's new fill op (the round's fade in and fade out) when a state asks for it.
+
+### Changed
+
+- lifebar v0.23.0, which reads the round's `fadein` and `fadeout` (time, colour, animation) with Ikemen GO's defaults.
+
 ## [0.17.0] - 2026-12-24
 
 ### Added
@@ -165,7 +175,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and styling, with a visible error message shown instead of a blank page if the design assets fail to load.
 
-[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.14.0...v0.15.0

@@ -16,6 +16,8 @@ export const OP = {
   /** A blend: type 1 add, 2 subtract, 3 subtract the grey then add; source and destination 0..255. */
   BLEND: 8,
   NO_BLEND: 9,
+  /** A box covered by a colour at an opacity (the round's fade): x, y, w, h, r, g, b, alpha 0..255. */
+  FILL: 11,
   /** A bar's shift sprite, drawn under the blend in force. */
   SHIFT: 10,
 } as const;
