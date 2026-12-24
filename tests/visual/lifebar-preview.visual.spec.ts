@@ -109,6 +109,8 @@ test.describe("lifebar viewer screens", () => {
   }) => {
     await loadFixtureLifebar(page);
 
+    // The groups the states are folded into: "Timer and round" is closed at first.
+    await page.locator('wuik-list-row[data-group="timer"]').click();
     const driven: Record<string, string> = {
       "life-0": "35",
       "power-1": "2400",

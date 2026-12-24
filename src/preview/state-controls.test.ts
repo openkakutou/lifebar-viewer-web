@@ -1,5 +1,9 @@
 import { type Mock, beforeEach, describe, expect, it, vi } from "vitest";
-import { type MatchControls, defaultMatchControls } from "./match-state.ts";
+import {
+  HIT_REACTION_TICKS,
+  type MatchControls,
+  defaultMatchControls,
+} from "./match-state.ts";
 import {
   type StateControlsOptions,
   renderStateControls,
@@ -10,9 +14,10 @@ let controls: MatchControls;
 let changed: Mock<() => void>;
 
 let prepared: string[];
+let preparedMessages: string[];
 
 function render(
-  features = { guard: false, stun: false, redLife: false },
+  features = { guard: false, stun: false, redLife: false, action: true },
   tick = 40,
 ): void {
   const options: StateControlsOptions = {
@@ -20,6 +25,7 @@ function render(
     features,
     currentTick: () => tick,
     prepareCall: (name) => prepared.push(name),
+    prepareMessage: (side, id) => preparedMessages.push(`${side}:${id}`),
     onChange: changed,
   };
   renderStateControls(root, options);
@@ -47,6 +53,7 @@ beforeEach(() => {
   root = document.createElement("div");
   controls = defaultMatchControls();
   prepared = [];
+  preparedMessages = [];
   changed = vi.fn<() => void>();
 });
 
@@ -75,6 +82,26 @@ describe("renderStateControls", () => {
     expect(controls.sides[0].life).toBe(50);
     expect(control("life-0").getAttribute("value")).toBe("50");
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the hit side in its hit reaction from the tick the Hit button was pressed at", () => {
+    render(undefined, 120);
+
+    control("hit-1").click();
+
+    expect(controls.hitUntil[1]).toBe(120 + HIT_REACTION_TICKS);
+    expect(controls.hitUntil[0]).toBe(0);
+  });
+
+  it("restarts the combo's shakes at the tick its count was changed, not when it is set to the same count", () => {
+    render(undefined, 90);
+
+    slide("combo-0", 12);
+    slide("combo-0", 12);
+    render(undefined, 95);
+    slide("combo-1", 5);
+
+    expect(controls.comboChangedAt).toEqual([90, 95]);
   });
 
   it("sets power to a level's first point with the level buttons", () => {
@@ -145,7 +172,7 @@ describe("renderStateControls", () => {
     expect(root.querySelector('[data-control="stun-0"]')).toBeNull();
     expect(root.querySelector('[data-control="red-life-0"]')).toBeNull();
 
-    render({ guard: true, stun: true, redLife: true });
+    render({ guard: true, stun: true, redLife: true, action: true });
     slide("guard-0", 40);
     slide("stun-1", 15);
     slide("red-life-0", 90);
@@ -183,5 +210,175 @@ describe("renderStateControls", () => {
     );
     expect(controls.sides[1].names[0]).toBe("Zed");
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("renderStateControls, the [Action] messages", () => {
+  it("sends the chosen message for a side at the preview's clock, having it prepared first", () => {
+    render(undefined, 120);
+
+    choose("message", "counterHit");
+    control("message-send-1").click();
+
+    expect(controls.messages[1]).toEqual([
+      { id: "counterHit", startTick: 120 },
+    ]);
+    expect(controls.messages[0]).toEqual([]);
+    expect(preparedMessages).toEqual(["1:counterHit"]);
+    expect(changed).toHaveBeenCalled();
+  });
+
+  it("starts on First attack, and sends it for the first side", () => {
+    render(undefined, 30);
+
+    control("message-send-0").click();
+
+    expect(controls.messages[0]).toEqual([
+      { id: "firstAttack", startTick: 30 },
+    ]);
+  });
+
+  it("offers every message the stock action.zss sends", () => {
+    render();
+    const values = Array.from(
+      control("message").querySelectorAll("option"),
+      (option) => option.value,
+    );
+
+    expect(values).toEqual([
+      "firstAttack",
+      "counterHit",
+      "technical",
+      "reversal",
+      "parry",
+      "justDefend",
+      "danger",
+      "dizzy",
+      "guardBreak",
+      "partnerDown",
+      "combo3",
+      "combo5",
+      "combo10",
+      "combo15",
+      "combo20",
+      "combo25",
+      "winClutch",
+      "winPerfect",
+      "winHyper",
+      "winSpecial",
+    ]);
+  });
+
+  it("clears the messages of both sides", () => {
+    controls.messages = [
+      [{ id: "danger", startTick: 5 }],
+      [{ id: "dizzy", startTick: 9 }],
+    ];
+    render();
+
+    control("message-clear").click();
+
+    expect(controls.messages).toEqual([[], []]);
+    expect(changed).toHaveBeenCalled();
+  });
+
+  it("says so, and sends nothing, for a lifebar without an [Action] section", () => {
+    render({ guard: false, stun: false, redLife: false, action: false });
+
+    expect(root.querySelector(".state-controls__note")?.textContent).toBe(
+      "This lifebar has no [Action] section: Ikemen GO shows no message with it.",
+    );
+    expect(control("message-send-0").hasAttribute("disabled")).toBe(true);
+    expect(control("message-send-1").hasAttribute("disabled")).toBe(true);
+    expect(control("message").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("keeps the messages on screen, to place them, when asked to", () => {
+    render();
+
+    control("message-hold").dispatchEvent(
+      new CustomEvent("wuik-change", { detail: { checked: true } }),
+    );
+
+    expect(controls.holdMessages).toBe(true);
+    expect(changed).toHaveBeenCalled();
+  });
+});
+
+describe("renderStateControls, groups", () => {
+  function headings(): HTMLElement[] {
+    return Array.from(
+      root.querySelectorAll<HTMLElement>(".state-controls__heading"),
+    );
+  }
+
+  function bodyOf(heading: HTMLElement): HTMLElement {
+    const body = heading.parentElement?.querySelector<HTMLElement>(
+      ".state-controls__body",
+    );
+    if (body === null || body === undefined) throw new Error("no body");
+    return body;
+  }
+
+  it("lists the most used first: life, power, combo, messages, calls, then the rest", () => {
+    render({ guard: true, stun: false, redLife: false, action: true });
+
+    expect(headings().map((heading) => heading.dataset.group)).toEqual([
+      "life",
+      "power",
+      "combo",
+      "messages",
+      "calls",
+      "guard",
+      "timer",
+      "wins",
+      "team",
+    ]);
+  });
+
+  it("opens the most used groups and folds the rest", () => {
+    render();
+
+    const open = headings().map((heading) => [
+      heading.dataset.group,
+      heading.hasAttribute("expanded"),
+      bodyOf(heading).hidden,
+    ]);
+    expect(open).toEqual([
+      ["life", true, false],
+      ["power", true, false],
+      ["combo", true, false],
+      ["messages", true, false],
+      ["calls", true, false],
+      ["timer", false, true],
+      ["wins", false, true],
+      ["team", false, true],
+    ]);
+  });
+
+  it("makes each heading a heading of the page, a row of the kit that opens and folds its group", () => {
+    render();
+
+    for (const heading of headings()) {
+      expect(heading.localName).toBe("wuik-list-row");
+      expect(heading.getAttribute("heading-level")).toBe("4");
+      expect(heading.hasAttribute("expandable")).toBe(true);
+    }
+    const timer = headings().find((h) => h.dataset.group === "timer");
+    if (timer === undefined) throw new Error("no timer");
+    timer.shadowRoot?.querySelector("button")?.click();
+    expect(bodyOf(timer).hidden).toBe(false);
+    timer.shadowRoot?.querySelector("button")?.click();
+    expect(bodyOf(timer).hidden).toBe(true);
+  });
+
+  it("keeps a group's own controls when it is folded, so a value stays what it was", () => {
+    render();
+    slide("seconds", 12);
+
+    const timer = headings().find((h) => h.dataset.group === "timer");
+    if (timer === undefined) throw new Error("no timer");
+    expect(control("seconds").getAttribute("value")).toBe("12");
+    expect(bodyOf(timer).hidden).toBe(true);
   });
 });

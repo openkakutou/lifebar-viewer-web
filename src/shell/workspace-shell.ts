@@ -24,6 +24,7 @@ import {
   type LifebarElement,
   detectFaceScale,
   detectFeatures,
+  detectLocalcoordWidth,
   elementShownInMode,
   spriteKeysOf,
 } from "../elements/lifebar-elements.ts";
@@ -34,6 +35,8 @@ import {
   renderLifebarFolderInput,
 } from "../input/lifebar-folder-input-view.ts";
 import { readFileAsBytes } from "../input/sprite-sheet-folder-input.ts";
+import { renderExportControls } from "../preview/export-controls.ts";
+import { pictureSizes } from "../preview/export-picture.ts";
 import {
   type LifebarPreview,
   createLifebarPreview,
@@ -56,6 +59,7 @@ import {
   type ViewReport,
   renderFilesSection,
 } from "./files-section.ts";
+import { createThemeSwitch } from "./theme.ts";
 
 // The app's own brand name -- a proper noun, deliberately never translated
 // (see .vibe/decisions/007-i18n-integration-approach.md).
@@ -130,9 +134,20 @@ let currentUnsubscribeLocaleChange: (() => void) | undefined;
 let currentStopFollowingViewport: (() => void) | undefined;
 let currentPreview: LifebarPreview | undefined;
 let currentViewHandle: number | undefined;
+let currentStopWatchingStage: (() => void) | undefined;
+
+/** Calls `onResize` whenever `element` changes size; returns the function that stops. */
+function watchSize(element: HTMLElement, onResize: () => void): () => void {
+  if (typeof ResizeObserver !== "function") return () => {};
+  const observer = new ResizeObserver(onResize);
+  observer.observe(element);
+  return () => observer.disconnect();
+}
 
 /** Stops the preview and forgets the opened lifebar in the library. */
 function closeCurrentView(): void {
+  currentStopWatchingStage?.();
+  currentStopWatchingStage = undefined;
   currentPreview?.destroy();
   currentPreview = undefined;
   if (currentViewHandle !== undefined) closeLifebarView(currentViewHandle);
@@ -331,7 +346,7 @@ export function renderWorkspaceShell(
   localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
   localeSwitcher.i18n = getI18n();
 
-  actions.append(openButton, openDialog, localeSwitcher);
+  actions.append(openButton, openDialog, createThemeSwitch(), localeSwitcher);
   toolbarRow.append(brand, lifebarName, actions);
   toolbar.appendChild(toolbarRow);
   shell.appendChild(toolbar);
@@ -363,7 +378,9 @@ export function renderWorkspaceShell(
   stageStatus.setAttribute("role", "status");
   const stageNotes = document.createElement("div");
   stageNotes.className = "preview-layout__notes";
-  stagePanel.body.append(stageStatus, stageHost, stageNotes);
+  const exportHost = document.createElement("div");
+  exportHost.className = "preview-layout__export";
+  stagePanel.body.append(stageStatus, stageHost, exportHost, stageNotes);
   const valuesPanel = panelWithHeading("preview-layout__values");
   const layout = document.createElement("div");
   layout.className = "preview-layout";
@@ -389,8 +406,10 @@ export function renderWorkspaceShell(
   const elementSelection: ElementSelection = { index: null };
   let selectedElement: LifebarElement | null = null;
   let controls: MatchControls = defaultMatchControls();
-  let features = { guard: false, stun: false, redLife: false };
+  let features = { guard: false, stun: false, redLife: false, action: false };
   let faceScale = 1;
+  let localcoordWidth = 320;
+  let lifebarFile = "";
   let spriteSheetState: SpriteSheetState = { kind: "loading" };
   let viewReport: ViewReport | null = null;
   let panelHandle: ElementsPanelHandle | undefined;
@@ -467,6 +486,7 @@ export function renderWorkspaceShell(
       features,
       currentTick: () => currentPreview?.currentTick() ?? 0,
       prepareCall: (name) => currentPreview?.prepareCall(name),
+      prepareMessage: (side, id) => currentPreview?.prepareMessage(side, id),
       onChange: () => {
         panelHandle?.setMode(controls.mode);
         applyOutline();
@@ -590,9 +610,26 @@ export function renderWorkspaceShell(
     });
     showStageStatus();
     showStageNotes();
+    renderExport();
     refreshFiles();
     applyOutline();
     currentPreview.wake();
+  }
+
+  /** The export of the picture, built again when the preview or the language changes. */
+  function renderExport(): void {
+    const shown = currentPreview;
+    if (shown === undefined) {
+      exportHost.replaceChildren();
+      return;
+    }
+    const handle = renderExportControls(exportHost, {
+      sizes: () => pictureSizes(localcoordWidth, shown.canvasScale()),
+      fileBase: () => lifebarFile,
+      exportPicture: (request) => shown.exportPicture(request),
+    });
+    currentStopWatchingStage?.();
+    currentStopWatchingStage = watchSize(stageHost, () => handle.refresh());
   }
 
   translateStaticText();
@@ -625,6 +662,7 @@ export function renderWorkspaceShell(
   currentUnsubscribeLocaleChange = onLocaleChange(() => {
     translateStaticText();
     refreshControls();
+    renderExport();
     refreshElementsPanel();
     refreshFiles();
   });
@@ -634,11 +672,15 @@ export function renderWorkspaceShell(
       closeCurrentView();
       stageHost.replaceChildren();
       stageNotes.replaceChildren();
+      exportHost.replaceChildren();
       controls = defaultMatchControls();
       const loaded = getLifebarDocument();
-      features = { guard: false, stun: false, redLife: false };
+      features = { guard: false, stun: false, redLife: false, action: false };
       faceScale = 1;
+      localcoordWidth = 320;
+      lifebarFile = source.relativePath.split("/").pop() ?? "";
       if (loaded !== null) {
+        localcoordWidth = detectLocalcoordWidth(loaded.document);
         features = detectFeatures(loaded.document);
         faceScale = detectFaceScale(loaded.document);
       }

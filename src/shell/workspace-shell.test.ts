@@ -177,6 +177,29 @@ describe("renderWorkspaceShell", () => {
     );
   });
 
+  it("offers to export the picture under the stage once the preview exists, and nothing before", async () => {
+    const { root, handle } = mount();
+    setLifebarDocument(lifebar);
+
+    handle.showLifebar(source());
+
+    const exportHost = root.querySelector(".preview-layout__export");
+    expect(
+      exportHost?.querySelector('[data-control="export-save"]'),
+    ).toBeNull();
+    await vi.waitFor(
+      () =>
+        expect(
+          exportHost?.querySelector('[data-control="export-save"]'),
+        ).not.toBeNull(),
+      { timeout: 15000 },
+    );
+    const sizes = [
+      ...(exportHost?.querySelectorAll("wuik-select option") ?? []),
+    ].map((option) => option.getAttribute("value"));
+    expect(sizes[0]).toBe("lifebar");
+  });
+
   it("offers guard, stun and red life only when the file has them", () => {
     const { root, handle } = mount();
     setLifebarDocument({

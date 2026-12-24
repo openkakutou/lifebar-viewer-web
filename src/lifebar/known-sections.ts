@@ -1,6 +1,6 @@
 // The top-level lifebar `.def` section-name families this app recognizes
 // and knows how to display (life bar, power bar, face, name, win icons,
-// match wins, round time, combo — matching this app's own project scope).
+// match wins, round time, combo, the [Action] messages — matching this app's own project scope).
 // A section whose name matches none of these is excluded from the parsed
 // document and reported as a warning instead — see
 // .vibe/decisions/002-folder-only-input-and-warn-on-unrecognized-sections.md.
@@ -38,6 +38,7 @@ const KNOWN_SECTION_PATTERNS: RegExp[] = [
   new RegExp(`^${MODE_VARIANT_PREFIX}name$`),
   /^time$/,
   /^winicon$/,
+  /^action$/,
 ];
 
 /**

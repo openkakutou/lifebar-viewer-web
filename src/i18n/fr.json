@@ -158,6 +158,43 @@
     "winKindOf": "Façon dont les rounds ont été gagnés, {{player}}",
     "perfectOf": "Perfect, {{player}}",
     "timeShort": "Temps",
-    "seconds": "Secondes restantes"
+    "seconds": "Secondes restantes",
+    "messages": "Messages",
+    "messageKind": "Message",
+    "messageSend": "Envoyer pour {{player}}",
+    "messageClear": "Effacer",
+    "messageNone": "Cette barre de vie n'a pas de section [Action] : Ikemen GO n'affiche aucun message avec elle.",
+    "message": {
+      "firstAttack": "Première attaque",
+      "counterHit": "Contre",
+      "technical": "Technique",
+      "reversal": "Renversement",
+      "parry": "Parade",
+      "justDefend": "Défense parfaite",
+      "danger": "Danger",
+      "dizzy": "Étourdi",
+      "guardBreak": "Garde brisée",
+      "partnerDown": "Partenaire à terre",
+      "combo3": "Combo de 3 coups",
+      "combo5": "Combo de 5 coups",
+      "combo10": "Combo de 10 coups",
+      "combo15": "Combo de 15 coups",
+      "combo20": "Combo de 20 coups",
+      "combo25": "Combo de 25 coups",
+      "winClutch": "Victoire de justesse",
+      "winPerfect": "Victoire parfaite",
+      "winHyper": "Victoire avec une hyper",
+      "winSpecial": "Victoire avec une spéciale"
+    },
+    "messageHold": "Garder les messages à l'écran, pour les placer"
+  },
+  "export": {
+    "size": "Taille de l'image",
+    "sizeLifebar": "Taille de la barre de vie ({{size}})",
+    "sizeWindow": "Taille de la fenêtre ({{size}})",
+    "transparent": "Fond transparent",
+    "save": "Enregistrer en PNG",
+    "saved": "{{name}} enregistré.",
+    "failed": "L'image n'a pas pu être exportée : {{message}}"
   }
 }

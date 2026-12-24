@@ -3,6 +3,7 @@
 // the result of looking it up in the sprite sheet, and where the preview
 // really draws it. The preview outlines the selected element; this panel only
 // says so and gives the numbers.
+import { attachListNavigation } from "@openkakutou/web-ui-kit";
 import { t } from "../i18n/i18n.ts";
 import type { LifebarDocument } from "../lifebar/document.ts";
 import type { Rect } from "../preview/draw-list.ts";
@@ -241,7 +242,6 @@ export function renderElementsPanel(
   elements.forEach((element, index) => {
     const row = document.createElement("wuik-list-row");
     row.className = "elements-panel__item";
-    row.setAttribute("tabindex", "0");
     row.setAttribute("role", "option");
     const name = document.createElement("span");
     name.className = "elements-panel__item-name";
@@ -264,6 +264,11 @@ export function renderElementsPanel(
     });
     rows.appendChild(row);
     rowElements.push(row);
+  });
+  // One stop of the Tab key for the whole list: arrows, Home, End and typing a
+  // name move between the rows (the selected one is where Tab lands).
+  attachListNavigation(rows, {
+    preferredRow: () => rowElements[options.selection.index ?? -1] ?? null,
   });
   rows.setAttribute("role", "listbox");
   rows.setAttribute(

@@ -6,6 +6,7 @@ import { setSffSpriteSheet } from "./document/sff-sprite-sheet-store.ts";
 import { initAppI18n, onLocaleChange, t } from "./i18n/i18n.ts";
 import type { LifebarFolderInputViewOptions } from "./input/lifebar-folder-input-view.ts";
 import { renderLaunchScreen } from "./shell/launch-screen.ts";
+import { startTheme } from "./shell/theme.ts";
 import {
   type WorkspaceHandle,
   type WorkspaceShellOptions,
@@ -182,6 +183,7 @@ function renderDesignTokensError(root: HTMLElement): void {
  * first paint already has the right language.
  */
 async function mount(): Promise<void> {
+  startTheme();
   await initAppI18n();
   const app = document.querySelector<HTMLDivElement>("#app");
   if (app) {

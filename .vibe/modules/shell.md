@@ -1,0 +1,5 @@
+# Module: shell
+**Role:** The screens: the launch screen (the first lifebar of a session, with the theme and language switchers) and the workspace shell (`wuik-app-shell`: a toolbar with the app name, the lifebar's name, "Open another lifebar…", the theme switch and the language switcher; a vertical `wuik-tabs` of Preview, Elements and Files, horizontal under 640px). The Preview section holds the stage (canvas, picture export, notes) and the states to try; Elements the list and the selected element's detail; Files what was read. `theme.ts` holds the app's theme key (the kit's `createThemeController` and `<wuik-theme-switch>`). See `.ux/decisions/001-lifebar-viewer-structure.md`.
+**Files:** `src/shell/workspace-shell.ts`, `launch-screen.ts`, `files-section.ts`, `theme.ts`
+**Exports:** `renderWorkspaceShell(root, options)`, `renderLaunchScreen(root, version, options)`, `renderFilesSection`, `startTheme`, `createThemeSwitch`, `THEME_STORAGE_KEY`
+**Depends on:** `modules/preview.md`, `modules/elements.md`, `modules/input.md`, `modules/document.md`, `modules/i18n.md`, `@openkakutou/web-ui-kit` (external)

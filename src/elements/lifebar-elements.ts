@@ -93,11 +93,12 @@ export function elementShownInMode(
   return element.mode === null || element.mode === mode;
 }
 
-/** What the lifebar has beyond life and power: guard and stun bars, red life. */
+/** What the lifebar has beyond life and power: guard and stun bars, red life, the [Action] messages. */
 export function detectFeatures(document: LifebarDocument): {
   guard: boolean;
   stun: boolean;
   redLife: boolean;
+  action: boolean;
 } {
   const names = document.sections.map((s) => s.name.toLowerCase());
   const redLife = document.sections.some((section) =>
@@ -107,7 +108,22 @@ export function detectFeatures(document: LifebarDocument): {
     guard: names.some((name) => name.endsWith("guardbar")),
     stun: names.some((name) => name.endsWith("stunbar")),
     redLife,
+    action: names.some((name) => name.trim() === "action"),
   };
+}
+
+/** The width of the lifebar's own coordinates (`localcoord` of its `Info` section), 320 when it says none. */
+export function detectLocalcoordWidth(document: LifebarDocument): number {
+  const info = document.sections.find(
+    (section) => section.name.trim().toLowerCase() === "info",
+  );
+  const entry = info?.entries.find(
+    (candidate) => candidate.key.trim().toLowerCase() === "localcoord",
+  );
+  if (entry === undefined) return 320;
+  const width = Number.parseInt(entry.value, 10);
+  if (!(width > 0)) return 320;
+  return width;
 }
 
 /**

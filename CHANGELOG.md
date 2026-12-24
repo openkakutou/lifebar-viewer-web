@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-24
+
+### Added
+- The preview takes the lifebar library v0.16.0: the combo text shows the damage in percent, its lines, variants and shakes, and elements on layer -1 are drawn.
+- The [Action] messages (First attack, Counter hit, ...) can be sent for a side among the states to try, with a "Keep messages on screen" switch; a lifebar without an [Action] section says Ikemen GO shows none.
+- "Hit" keeps the fighter in its hit reaction for a moment, so the trailing life waits for it as in a match; the combo's damage (`%p`) and its shakes follow the combo hits control.
+- The picture shown can be saved as a PNG under the stage, at the lifebar's own size or the window's, with the dark ground or a transparent background (backlog item 014).
+- A theme switch (the system's theme at first, then the choice, remembered) in the toolbar and on the first screen.
+
+### Changed
+- `@openkakutou/web-ui-kit` 0.26: the hand-written `src/types/web-ui-kit.d.ts` is deleted (the kit ships its declarations); the groups of states are the kit's expandable rows; the Elements list is one stop of the Tab key (arrows, Home, End and typing move between rows).
+- The docs (`CLAUDE.md`, `.vibe/index.md`, `.vibe/modules/`) list the packages that exist (backlog item 015).
+
 ## [0.14.0] - 2026-12-23
 
 ## [0.13.0] - 2026-12-23
@@ -125,7 +138,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and styling, with a visible error message shown instead of a blank page if the design assets fail to load.
 
-[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.11.0...v0.12.0

@@ -22,12 +22,19 @@ import {
   type CallName,
   type LifebarFeatures,
   type MatchControls,
+  type MessageId,
   buildMatchState,
 } from "./match-state.ts";
 import { drawStandIn } from "./stand-in.ts";
 
+const VIEW_WIDTH = 320;
+const VIEW_HEIGHT = 240;
+
 /** How far into a call its frames are decoded ahead (5 s), tick by tick. */
 const CALL_TICKS_PREPARED = 300;
+
+/** How far into a message it is composed to find its sprite: it slides in from the side, holds, slides out. */
+const MESSAGE_TICKS_PREPARED = [0, 8, 20, 60, 120];
 
 /** The ticks of the lifebar's own motion decoded ahead at open (5 s), every fourth tick. */
 const AMBIENT_TICKS = 300;
@@ -57,7 +64,21 @@ export interface LifebarPreviewOptions {
   onProblem?(message: string | null): void;
 }
 
+/** What a picture exported from the preview is: how many pixels a pixel of the 320 x 240 view is, and whether the ground stays transparent. */
+export interface PictureRequest {
+  scale: number;
+  transparent: boolean;
+}
+
 export interface LifebarPreview {
+  /** Whole pixels of canvas for each pixel of the 320 x 240 view, as the preview is drawn now. */
+  canvasScale(): number;
+  /**
+   * The picture the preview shows as a PNG, painted again at `scale`: without
+   * the outline of the selected element and, when asked, without the ground.
+   * Rejects with a message that says what failed.
+   */
+  exportPicture(request: PictureRequest): Promise<Blob>;
   /** The controls changed: draw them now. */
   wake(): void;
   /** The clock the calls play by, in 1/60 s ticks. */
@@ -68,6 +89,11 @@ export interface LifebarPreview {
    * them decoded together, so playing it does not stop at each new sprite.
    */
   prepareCall(name: CallName): void;
+  /**
+   * Decodes what a message is going to show before it is sent, as `prepareCall`
+   * does for a call: the sprite is decoded once, whichever tick it slides at.
+   */
+  prepareMessage(side: 0 | 1, id: MessageId): void;
   setOutline(outline: Outline | null): void;
   setVisible(visible: boolean): void;
   /** The lifebar's sheet changed: decode its sprites again. */
@@ -93,6 +119,8 @@ export interface LifebarPreviewDeps {
     onResize: () => void,
     onVisible: (visible: boolean) => void,
   ): () => void;
+  /** Encodes a canvas as a PNG, `null` when the browser cannot. */
+  toBlob(canvas: HTMLCanvasElement): Promise<Blob | null>;
 }
 
 function bake(
@@ -182,6 +210,8 @@ const defaultDeps: LifebarPreviewDeps = {
   requestFrame: (callback) => requestAnimationFrame(callback),
   cancelFrame: (handle) => cancelAnimationFrame(handle),
   observe: defaultObserve,
+  toBlob: (canvas) =>
+    new Promise((resolve) => canvas.toBlob(resolve, "image/png")),
 };
 
 /**
@@ -377,6 +407,51 @@ export function createLifebarPreview(
     painter.preload(lists);
   }
 
+  function prepareMessage(side: 0 | 1, id: MessageId): void {
+    const key = `${side}:${id}`;
+    if (preparedCalls.has(key)) return;
+    preparedCalls.add(key);
+    const tick = loop.tick();
+    const lists: DrawList[] = [];
+    for (const elapsed of MESSAGE_TICKS_PREPARED) {
+      const messages: MatchControls["messages"] = [[], []];
+      messages[side] = [{ id, startTick: tick - elapsed }];
+      const state = buildMatchState(
+        { ...options.controls, messages },
+        options.features,
+        tick,
+        options.faceSize,
+      );
+      const composed = deps.compose(options.view, JSON.stringify(state), tick);
+      if (!composed.ok) return;
+      const parsed = parseDrawList(composed.list);
+      if (parsed.ok) lists.push(parsed.list);
+    }
+    painter.preload(lists);
+  }
+
+  async function exportPicture(request: PictureRequest): Promise<Blob> {
+    if (list === null) {
+      throw new Error(
+        "there is nothing to export yet: the lifebar has not been drawn",
+      );
+    }
+    const picture = document.createElement("canvas");
+    picture.width = VIEW_WIDTH * request.scale;
+    picture.height = VIEW_HEIGHT * request.scale;
+    const context = deps.getContext2d(picture);
+    if (context === null) {
+      throw new Error("the browser gave no canvas to draw the picture on");
+    }
+    if (!request.transparent)
+      paintGround(context, picture.width, picture.height);
+    painter.paint(context, list, request.scale);
+    const blob = await deps.toBlob(picture);
+    if (blob === null)
+      throw new Error("the browser could not encode the picture as a PNG");
+    return blob;
+  }
+
   const loop = createFrameLoop({
     now: deps.now,
     requestFrame: deps.requestFrame,
@@ -401,6 +476,9 @@ export function createLifebarPreview(
     wake: () => loop.wake(),
     currentTick: () => loop.tick(),
     prepareCall,
+    prepareMessage,
+    canvasScale: () => scale,
+    exportPicture,
     setOutline(next) {
       outline = next;
       repaint = true;

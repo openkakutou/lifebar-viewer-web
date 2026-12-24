@@ -41,12 +41,69 @@ const CALL_SLOT: Record<CallName, number> = {
   draw: 3,
 };
 
+/**
+ * The [Action] messages the stock `action.zss` sends (`lifebarAction{spr: const(Msg...), 0; timeMul: N; top: 1}`),
+ * in the order of that file. `group` is the constant's value in Ikemen GO's `common.const`
+ * (the sprite `group, 0` of the lifebar's sheet), `timeMul` the factor of the time it holds.
+ */
+export const MESSAGE_KINDS = [
+  { id: "firstAttack", group: 401, timeMul: 1 },
+  { id: "counterHit", group: 402, timeMul: 1 },
+  { id: "technical", group: 403, timeMul: 1 },
+  { id: "reversal", group: 404, timeMul: 1 },
+  { id: "parry", group: 423, timeMul: 1 },
+  { id: "justDefend", group: 424, timeMul: 1 },
+  { id: "danger", group: 405, timeMul: 2 },
+  { id: "dizzy", group: 406, timeMul: 2 },
+  { id: "guardBreak", group: 422, timeMul: 2 },
+  { id: "partnerDown", group: 418, timeMul: 2 },
+  { id: "combo3", group: 407, timeMul: 1 },
+  { id: "combo5", group: 408, timeMul: 1 },
+  { id: "combo10", group: 409, timeMul: 1 },
+  { id: "combo15", group: 410, timeMul: 1 },
+  { id: "combo20", group: 411, timeMul: 1 },
+  { id: "combo25", group: 412, timeMul: 1 },
+  { id: "winClutch", group: 425, timeMul: 3 },
+  { id: "winPerfect", group: 415, timeMul: 3 },
+  { id: "winHyper", group: 414, timeMul: 3 },
+  { id: "winSpecial", group: 413, timeMul: 3 },
+] as const;
+export type MessageId = (typeof MESSAGE_KINDS)[number]["id"];
+
+/** A message sent for a side: what it is and the tick it came at. */
+export interface SentMessage {
+  id: MessageId;
+  startTick: number;
+}
+
+/** Ticks after which a message has long left the screen: it is no longer handed to the library (3 s of display at most, then its slide out). */
+const MESSAGE_KEPT_TICKS = 900;
+
+/** Sends a message for a side, forgetting the ones that left the screen long ago. */
+export function sendMessage(
+  controls: MatchControls,
+  side: 0 | 1,
+  id: MessageId,
+  tick: number,
+): void {
+  const kept = controls.messages[side].filter(
+    (message) => message.startTick >= tick - MESSAGE_KEPT_TICKS,
+  );
+  kept.push({ id, startTick: tick });
+  controls.messages[side] = kept;
+}
+
+/** The ticks a held message stays: time times the stock multiplier (2 and 3), so about 15 to 45 s. */
+export const HELD_MESSAGE_TICKS = 900;
+
 const LIFE_MAX = 1000;
 export const POWER_MAX = 3000;
 /** Power a level takes (Ikemen GO's lifebars show levels of 1000). */
 export const POWER_LEVEL = 1000;
 const GAUGE_MAX = 1000;
 const HIT_PERCENT = 20;
+/** Damage each hit of a combo is made to do. */
+const COMBO_HIT_DAMAGE = 30;
 export const MAX_TEAM_SIZE = 4;
 const PORTRAITS = 16;
 
@@ -79,6 +136,14 @@ export interface MatchControls {
   winner: 0 | 1;
   /** The call being played, and the tick it started at. */
   call: { name: CallName; startTick: number } | null;
+  /** The [Action] messages sent for each side this round, in the order they came. */
+  messages: [SentMessage[], SentMessage[]];
+  /** Keep the messages on screen (for half a minute) instead of the lifebar's own time, to place them. */
+  holdMessages: boolean;
+  /** The tick until which each side's fighters are in their hit reaction (the engine's getHit); the trailing life waits for it. */
+  hitUntil: [number, number];
+  /** The tick each side's combo hit count last changed at, `null` before any change: the counter and the text shake from it. */
+  comboChangedAt: [number | null, number | null];
 }
 
 /** What the opened lifebar has beyond life and power. */
@@ -86,6 +151,8 @@ export interface LifebarFeatures {
   guard: boolean;
   stun: boolean;
   redLife: boolean;
+  /** Whether the lifebar has an `[Action]` section: without one Ikemen GO drops every message. */
+  action: boolean;
 }
 
 function defaultSide(
@@ -125,13 +192,37 @@ export function defaultMatchControls(): MatchControls {
     winsNeeded: 2,
     winner: 0,
     call: null,
+    messages: [[], []],
+    holdMessages: false,
+    hitUntil: [0, 0],
+    comboChangedAt: [null, null],
   };
 }
 
-/** Takes a fifth of a side's life, as the "Hit" button does. */
-export function hitSide(controls: MatchControls, side: 0 | 1): void {
+/** The ticks a hit keeps a fighter in its hit reaction (two thirds of a second): the trailing life waits for them and 30 ticks more. */
+export const HIT_REACTION_TICKS = 40;
+
+/** Takes a fifth of a side's life and puts it in its hit reaction from `tick`, as the "Hit" button does. */
+export function hitSide(
+  controls: MatchControls,
+  side: 0 | 1,
+  tick: number,
+): void {
   const life = controls.sides[side].life;
   controls.sides[side].life = Math.max(0, life - HIT_PERCENT);
+  controls.hitUntil[side] = tick + HIT_REACTION_TICKS;
+}
+
+/** Sets a side's combo hit count; a different count restarts the shakes of the counter and the text. */
+export function setComboHits(
+  controls: MatchControls,
+  side: 0 | 1,
+  hits: number,
+  tick: number,
+): void {
+  if (controls.sides[side].comboHits === hits) return;
+  controls.sides[side].comboHits = hits;
+  controls.comboChangedAt[side] = tick;
 }
 
 function teamSize(controls: MatchControls): number {
@@ -155,6 +246,7 @@ function emptyFighter() {
     stun: { on: false, points: 0, max: 0 },
     redLife: 0,
     redLifeOn: false,
+    hit: 0,
   };
 }
 
@@ -163,6 +255,7 @@ function fighterOf(
   features: LifebarFeatures,
   side: 0 | 1,
   member: number,
+  tick: number,
 ) {
   const own = controls.sides[side];
   const life = points(own.life, LIFE_MAX);
@@ -185,6 +278,9 @@ function fighterOf(
     },
     redLife: Math.max(life, points(own.redLife, LIFE_MAX)),
     redLifeOn: features.redLife,
+    // In the hit reaction the library holds the trailing life (HitYes, 2);
+    // otherwise a drop in life stands for the hit (HitFromLife, 0).
+    hit: tick < controls.hitUntil[side] ? 2 : 0,
   };
 }
 
@@ -192,13 +288,14 @@ function sideOf(
   controls: MatchControls,
   features: LifebarFeatures,
   side: 0 | 1,
+  tick: number,
 ) {
   const size = teamSize(controls);
   const own = controls.sides[side];
   const shown = controls.mode === "simul" || controls.mode === "tag" ? size : 1;
   const fighters = Array.from({ length: MAX_TEAM_SIZE }, (_, member) => {
     if (member >= shown) return emptyFighter();
-    return fighterOf(controls, features, side, member);
+    return fighterOf(controls, features, side, member, tick);
   });
   const members = Array.from({ length: MAX_TEAM_SIZE }, (_, member) => ({
     name: member < size ? (own.names[member] ?? "") : "",
@@ -224,6 +321,31 @@ function callsOf(controls: MatchControls, tick: number) {
   return calls;
 }
 
+/** The library's `view.Message` of a message sent: a sprite of the lifebar's sheet, held for the stock time. */
+function messageOf(message: SentMessage, hold: boolean) {
+  const kind = MESSAGE_KINDS.find((candidate) => candidate.id === message.id);
+  return {
+    start: message.startTick,
+    text: "",
+    hasSprite: true,
+    sprite: [kind?.group ?? 0, 0],
+    hasAnim: false,
+    anim: 0,
+    notTop: false,
+    time: hold ? HELD_MESSAGE_TICKS : 0,
+    timeMul: kind?.timeMul ?? 1,
+    hasFontNo: false,
+    fontNo: 0,
+    hasFontBank: false,
+    fontBank: 0,
+    hasFontAlign: false,
+    fontAlign: 0,
+    hasColor: false,
+    color: [0, 0, 0, 0],
+    refresh: 0,
+  };
+}
+
 function winnerNames(controls: MatchControls): string[] {
   return controls.sides[controls.winner].names.slice(0, teamSize(controls));
 }
@@ -244,14 +366,25 @@ export function buildMatchState(
       perfect: own.perfect,
     })),
   );
-  const combos = controls.sides.map((own) => ({
-    shown: own.comboHits >= 2,
-    hits: own.comboHits,
-    damage: own.comboHits * 30,
-    x: 0,
-  }));
+  const combos = controls.sides.map((own, side) => {
+    const damage = own.comboHits * COMBO_HIT_DAMAGE;
+    const changedAt = controls.comboChangedAt[side];
+    return {
+      shown: own.comboHits >= 2,
+      hits: own.comboHits,
+      damage,
+      x: 0,
+      // The combo's damage as a share of the life it hit, in percent (%p).
+      percent: (damage / LIFE_MAX) * 100,
+      // Ticks since the count changed, that tick being 1: what the shakes run on.
+      changed: changedAt === null ? 0 : Math.max(0, tick - changedAt + 1),
+    };
+  });
   return {
-    sides: [sideOf(controls, features, 0), sideOf(controls, features, 1)],
+    sides: [
+      sideOf(controls, features, 0, tick),
+      sideOf(controls, features, 1, tick),
+    ],
     faces: Array.from({ length: PORTRAITS }, () => ({
       size: [faceSize, faceSize],
       axis: [...STAND_IN_AXIS],
@@ -265,5 +398,8 @@ export function buildMatchState(
     calls: callsOf(controls, tick),
     winner: controls.winner,
     winnerNames: winnerNames(controls),
+    messages: controls.messages.map((side) =>
+      side.map((message) => messageOf(message, controls.holdMessages)),
+    ),
   };
 }

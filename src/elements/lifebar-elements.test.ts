@@ -3,6 +3,7 @@ import type { LifebarDocument } from "../lifebar/document.ts";
 import {
   detectFaceScale,
   detectFeatures,
+  detectLocalcoordWidth,
   elementShownInMode,
   listElements,
   spriteKeysOf,
@@ -98,11 +99,12 @@ describe("elementShownInMode", () => {
 });
 
 describe("detectFeatures", () => {
-  it("finds guard, stun and red life only where the file has them", () => {
+  it("finds guard, stun, red life and the messages only where the file has them", () => {
     expect(detectFeatures(doc({ name: "Lifebar", entries: [] }))).toEqual({
       guard: false,
       stun: false,
       redLife: false,
+      action: false,
     });
     expect(
       detectFeatures(
@@ -110,9 +112,32 @@ describe("detectFeatures", () => {
           { name: "Lifebar", entries: [["p1.red.anim", "10"]] },
           { name: "Guardbar", entries: [] },
           { name: "Simul Stunbar", entries: [] },
+          { name: "Action", entries: [] },
         ),
       ),
-    ).toEqual({ guard: true, stun: true, redLife: true });
+    ).toEqual({ guard: true, stun: true, redLife: true, action: true });
+  });
+});
+
+describe("detectLocalcoordWidth", () => {
+  it("is the width the Info section's localcoord gives", () => {
+    expect(
+      detectLocalcoordWidth(
+        doc({ name: "Info", entries: [["localcoord", " 640, 480"]] }),
+      ),
+    ).toBe(640);
+  });
+
+  it("is the 320 of the original format when the lifebar says none or something that is not a number", () => {
+    expect(detectLocalcoordWidth(doc({ name: "Info", entries: [] }))).toBe(320);
+    expect(
+      detectLocalcoordWidth(
+        doc({ name: "Info", entries: [["localcoord", "wide"]] }),
+      ),
+    ).toBe(320);
+    expect(detectLocalcoordWidth(doc({ name: "Lifebar", entries: [] }))).toBe(
+      320,
+    );
   });
 });
 

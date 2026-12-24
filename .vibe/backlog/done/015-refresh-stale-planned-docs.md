@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 ---
 # Refresh Stale Planned Docs
 
@@ -13,3 +13,6 @@ CLAUDE.md lists src/elements and src/simulation as planned although both exist, 
 
 ## Notes
 Same drift already tracked in stage (018), web-ui-kit (034) and game (026).
+
+## Result (2026-12-24)
+v0.15.0: CLAUDE.md, .vibe/index.md and the modules describe the present structure. `/vibe:sync` itself was not run.

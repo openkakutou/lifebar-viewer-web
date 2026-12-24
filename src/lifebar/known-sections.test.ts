@@ -79,6 +79,12 @@ describe("isKnownSectionName", () => {
     expect(isKnownSectionName("Round Time")).toBe(true);
   });
 
+  it("recognizes the Action section, which holds the messages a lifebar shows", () => {
+    expect(isKnownSectionName("Action")).toBe(true);
+    expect(isKnownSectionName("  ACTION ")).toBe(true);
+    expect(isKnownSectionName("Simul Action")).toBe(false);
+  });
+
   it("recognizes the Guardbar and Stunbar families, which a lifebar draws, with the Simul prefix real files give them", () => {
     expect(isKnownSectionName("Guardbar")).toBe(true);
     expect(isKnownSectionName("Stunbar")).toBe(true);

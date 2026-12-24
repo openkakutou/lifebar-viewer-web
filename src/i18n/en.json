@@ -158,6 +158,43 @@
     "winKindOf": "How the rounds were won, {{player}}",
     "perfectOf": "Perfect, {{player}}",
     "timeShort": "Time",
-    "seconds": "Seconds left"
+    "seconds": "Seconds left",
+    "messages": "Messages",
+    "messageKind": "Message",
+    "messageSend": "Send for {{player}}",
+    "messageClear": "Clear",
+    "messageNone": "This lifebar has no [Action] section: Ikemen GO shows no message with it.",
+    "message": {
+      "firstAttack": "First attack",
+      "counterHit": "Counter hit",
+      "technical": "Technical",
+      "reversal": "Reversal",
+      "parry": "Parry",
+      "justDefend": "Just defend",
+      "danger": "Danger",
+      "dizzy": "Dizzy",
+      "guardBreak": "Guard break",
+      "partnerDown": "Partner down",
+      "combo3": "Combo of 3 hits",
+      "combo5": "Combo of 5 hits",
+      "combo10": "Combo of 10 hits",
+      "combo15": "Combo of 15 hits",
+      "combo20": "Combo of 20 hits",
+      "combo25": "Combo of 25 hits",
+      "winClutch": "Win by a clutch",
+      "winPerfect": "Win, perfect",
+      "winHyper": "Win with a hyper",
+      "winSpecial": "Win with a special"
+    },
+    "messageHold": "Keep messages on screen, to place them"
+  },
+  "export": {
+    "size": "Picture size",
+    "sizeLifebar": "Lifebar's size ({{size}})",
+    "sizeWindow": "Window's size ({{size}})",
+    "transparent": "Transparent background",
+    "save": "Save as PNG",
+    "saved": "Saved {{name}}.",
+    "failed": "The picture could not be exported: {{message}}"
   }
 }

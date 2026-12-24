@@ -6,9 +6,20 @@ import {
 } from "./lifebar-preview.ts";
 import { defaultMatchControls } from "./match-state.ts";
 
-const noFeatures = { guard: false, stun: false, redLife: false };
+const noFeatures = {
+  guard: false,
+  stun: false,
+  redLife: false,
+  action: true,
+};
 
-function setup(options: { lists?: string[]; composeError?: boolean } = {}) {
+function setup(
+  options: {
+    lists?: string[];
+    composeError?: boolean;
+    encodeFails?: boolean;
+  } = {},
+) {
   const stage = document.createElement("div");
   let time = 0;
   let pending: (() => void) | null = null;
@@ -23,6 +34,7 @@ function setup(options: { lists?: string[]; composeError?: boolean } = {}) {
   });
   const painted: DrawList[] = [];
   const scales: number[] = [];
+  const encoded: { width: number; height: number }[] = [];
   const painter = {
     paint: vi.fn((_ctx: unknown, list: DrawList, scale: number) => {
       painted.push(list);
@@ -55,6 +67,11 @@ function setup(options: { lists?: string[]; composeError?: boolean } = {}) {
       pending = null;
     },
     observe: () => () => {},
+    toBlob: async (canvas) => {
+      if (options.encodeFails) return null;
+      encoded.push({ width: canvas.width, height: canvas.height });
+      return new Blob(["png"], { type: "image/png" });
+    },
   };
   const controls = defaultMatchControls();
   const onOutline = vi.fn();
@@ -90,6 +107,8 @@ function setup(options: { lists?: string[]; composeError?: boolean } = {}) {
     compose,
     painter,
     painted,
+    scales,
+    encoded,
     ctx,
     onOutline,
     onProblem,
@@ -259,6 +278,41 @@ describe("createLifebarPreview", () => {
     expect(h.compose).toHaveBeenCalled();
   });
 
+  it("prepares a message on its side, composing it sliding at several ticks so its sprite is decoded before it is sent", () => {
+    h.preview.wake();
+    h.runFrame(100);
+    h.compose.mockClear();
+
+    h.preview.prepareMessage(1, "danger");
+
+    const states = h.compose.mock.calls.map((c) => JSON.parse(c[1]));
+    expect(states.length).toBeGreaterThan(1);
+    for (const state of states) {
+      expect(state.messages[0]).toEqual([]);
+      expect(state.messages[1]).toHaveLength(1);
+      expect(state.messages[1][0].sprite).toEqual([405, 0]);
+    }
+    const starts = states.map((state) => state.messages[1][0].start);
+    expect(new Set(starts).size).toBe(starts.length);
+    expect(h.painter.preload).toHaveBeenCalledTimes(1);
+    expect(h.painter.preload.mock.calls[0][0]).toHaveLength(states.length);
+  });
+
+  it("prepares a message only once for a side, and again for another side or message", () => {
+    h.preview.wake();
+    h.runFrame(100);
+    h.preview.prepareMessage(0, "danger");
+    h.compose.mockClear();
+
+    h.preview.prepareMessage(0, "danger");
+    expect(h.compose).not.toHaveBeenCalled();
+    h.preview.prepareMessage(1, "danger");
+    expect(h.compose).toHaveBeenCalled();
+    h.compose.mockClear();
+    h.preview.prepareMessage(0, "dizzy");
+    expect(h.compose).toHaveBeenCalled();
+  });
+
   it("reports a view that cannot be composed and keeps the last picture", () => {
     h = setup({ composeError: true });
     h.preview.wake();
@@ -275,5 +329,67 @@ describe("createLifebarPreview", () => {
     expect(h.isScheduled()).toBe(false);
     expect(h.stage.querySelector("canvas")).toBeNull();
     expect(h.painter.reset).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("exportPicture", () => {
+  function shown() {
+    h.preview.wake();
+    h.runFrame();
+    h.painted.length = 0;
+    h.scales.length = 0;
+    vi.mocked(h.ctx.fillRect).mockClear();
+  }
+
+  it("paints the list the preview shows at the scale asked, on a canvas of that many view pixels", async () => {
+    shown();
+
+    const blob = await h.preview.exportPicture({
+      scale: 4,
+      transparent: false,
+    });
+
+    expect(h.scales).toEqual([4]);
+    expect(h.painted[0].ops).toEqual([[0, 1, 0, 10, 10, 20, 8, 0]]);
+    expect(h.encoded).toEqual([{ width: 1280, height: 960 }]);
+    expect(blob.type).toBe("image/png");
+  });
+
+  it("paints the dark ground under the lifebar unless the background is to be transparent", async () => {
+    shown();
+
+    await h.preview.exportPicture({ scale: 2, transparent: false });
+    const withGround = vi.mocked(h.ctx.fillRect).mock.calls.length;
+    vi.mocked(h.ctx.fillRect).mockClear();
+    await h.preview.exportPicture({ scale: 2, transparent: true });
+
+    expect(withGround).toBeGreaterThan(0);
+    expect(h.ctx.fillRect).not.toHaveBeenCalled();
+  });
+
+  it("does not draw the outline of the selected element into the picture", async () => {
+    shown();
+    h.preview.setOutline({ sprites: new Set(["1,0"]), side: null });
+    h.runFrame();
+    vi.mocked(h.ctx.strokeRect).mockClear();
+
+    await h.preview.exportPicture({ scale: 1, transparent: false });
+
+    expect(h.ctx.strokeRect).not.toHaveBeenCalled();
+  });
+
+  it("says so when nothing has been composed yet", async () => {
+    await expect(
+      h.preview.exportPicture({ scale: 1, transparent: false }),
+    ).rejects.toThrow(/nothing to export/i);
+  });
+
+  it("says so when the browser cannot encode the picture", async () => {
+    h = setup({ encodeFails: true });
+    shown();
+
+    await expect(
+      h.preview.exportPicture({ scale: 1, transparent: false }),
+    ).rejects.toThrow(/could not encode/i);
   });
 });

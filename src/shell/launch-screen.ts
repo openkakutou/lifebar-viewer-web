@@ -1,7 +1,7 @@
 // The launch screen (backlog item 013): the app's one genuinely sequential
 // step -- loading the first lifebar of the session. Full frame, no toolbar or
-// section list (there is nothing to navigate to yet), apart from the language
-// switcher, since a first-time user may not read the language it opened in.
+// section list (there is nothing to navigate to yet), apart from the theme and
+// language switchers, since a first-time user may not read the language it opened in.
 // See .ux/screens/launch-screen.md.
 import type { WuikLocaleSwitcherElement } from "@openkakutou/web-ui-kit";
 import { getI18n, onLocaleChange, t } from "../i18n/i18n.ts";
@@ -9,6 +9,7 @@ import {
   type LifebarFolderInputViewOptions,
   renderLifebarFolderInput,
 } from "../input/lifebar-folder-input-view.ts";
+import { createThemeSwitch } from "./theme.ts";
 
 // The app's own brand name -- a proper noun, deliberately never translated
 // (see .vibe/decisions/007-i18n-integration-approach.md).
@@ -66,7 +67,6 @@ export function renderLaunchScreen(
   const localeSwitcher = document.createElement(
     "wuik-locale-switcher",
   ) as unknown as WuikLocaleSwitcherElement;
-  localeSwitcher.className = "launch-screen__locale";
   localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
   localeSwitcher.i18n = getI18n();
 
@@ -112,7 +112,10 @@ export function renderLaunchScreen(
   translate();
 
   card.append(header, inputContainer, features);
-  frame.append(localeSwitcher, card);
+  const tools = document.createElement("div");
+  tools.className = "launch-screen__tools";
+  tools.append(createThemeSwitch(), localeSwitcher);
+  frame.append(tools, card);
   root.appendChild(frame);
 
   currentUnsubscribeLocaleChange = onLocaleChange(translate);

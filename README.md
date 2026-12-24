@@ -9,9 +9,10 @@ This project is in early-stage development. Available now:
 - Load a lifebar by selecting or dropping the folder it's distributed in — both classic MUGEN and modern Ikemen GO lifebar files are supported, including Ikemen GO's simultaneous/turns/tag mode variants. If the folder has exactly one lifebar file it loads automatically; if it has several, you're asked which one to load. A lifebar file is read the way Ikemen GO reads it, so a file Ikemen GO accepts despite small flaws (a section header missing its closing `]`, a stray line inside a section) loads here too instead of being refused. A file that can't be read, or a lifebar reader that fails to start, shows a clear error, and any section this app doesn't yet recognize is skipped with a warning instead of blocking the load.
 - The sprite sheet a loaded lifebar references is decoded automatically from the same folder, no extra step needed. A missing sprite sheet build or a corrupt sprite sheet shows a clear message without blocking the lifebar itself from loading.
 - See the lifebar as a match draws it, large, on a canvas: the shared `lifebar` library composes what a match shows (bars with the part of life that trails after a hit, power and its levels, names, portraits, timer, rounds won, combo, guard, stun and red life when the file has them, and the round, fight, K.O., win and draw calls) and the page paints it. Real Ikemen GO lifebars (sprites, bitmap fonts, animations, a `localcoord` of any size) are drawn, not only their positions.
-- Try its states beside the preview, each with an immediate answer: life of each side (a "Hit" button takes 20% and the trailing part shows), power and its levels, timer (or no time limit), round, rounds won with their kind, combo, the calls played from their start, guard, stun and red life, the team mode (one against one, simul 2 to 4, turns, tag) and the names. A lifebar opened for the first time already looks like the middle of a match. Portraits are a stand-in drawn by the viewer, said to be one.
+- Try its states beside the preview, each with an immediate answer: life of each side (a "Hit" button takes 20%, keeps the fighter in its hit reaction for a moment, and the trailing part waits for it as in a match), power and its levels, timer (or no time limit), round, rounds won with their kind, combo hits (its text, with the damage in percent, and its shakes), the [Action] messages (First attack, Counter hit, ...) sent for a side, the calls played from their start, guard, stun and red life, the team mode (one against one, simul 2 to 4, turns, tag) and the names. A lifebar opened for the first time already looks like the middle of a match. Portraits are a stand-in drawn by the viewer, said to be one.
+- Save the picture shown as a PNG, at the lifebar's own size or the window's, with the dark ground or a transparent one.
 - List what the lifebar is made of in the Elements section: selecting an element outlines it in the preview where it is really drawn and gives its line, its sprites and their size. What a file asks for that the viewer does not draw (rotated elements, TrueType fonts) is named in the Files section, with where, and by one discreet line in the preview.
-- Available in English and French. A language switcher in the toolbar changes it instantly, with no page reload, and your choice is remembered the next time you open the app.
+- Available in English and French. A language switcher in the toolbar changes it instantly, with no page reload, and your choice is remembered the next time you open the app. A theme switch (dark or light, the system's at first) is remembered too.
 <!-- vibe:end:features -->
 
 <!-- vibe:begin:install -->
@@ -36,7 +37,7 @@ npm update
 Download a specific version of the shared `lifebar` library's WebAssembly build (needed to read a lifebar file and decode its sprite sheets):
 
 ```sh
-npm run wasm:download:lifebar -- v0.13.0
+npm run wasm:download:lifebar -- v0.16.0
 ```
 <!-- vibe:end:install -->
 
