@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-25
+
+### Added
+
+- The preview draws the frames of a lifebar's actions scaled, turned and faded as the library composes them, moving from one frame to the next (`Interpolate Scale`, `Interpolate Angle`, `Interpolate Blend`): the "1" of VHD's "Round 1" turns in, the FIGHT! of Citrix and Infinite Dream grows and fades. The outline of an element holds the turned sprite. Needs lifebar v0.25.0.
+
 ## [0.19.0] - 2026-12-24
 
 ### Changed
@@ -181,7 +187,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and styling, with a visible error message shown instead of a blank page if the design assets fail to load.
 
-[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/openkakutou/lifebar-viewer-web/compare/v0.16.0...v0.17.0

@@ -167,7 +167,9 @@ per the org-wide rationale in roadmap's
 - The app is served via the plain `vite` dev server (`webServer` in
   `playwright.config.ts`), not a build + `vite preview` — see
   `.vibe/decisions/011-visual-regression-served-via-vite-dev-not-build-preview.md`.
-- Five baselines: the launch screen; the Preview section at rest (default
+- One baseline of the canvas alone, `preview-turned`: frames held for ever that are
+  scaled, turned and blended (`fixtures/lifebar-pack-turned/`).
+- The screens: the launch screen; the Preview section at rest (default
   simulated values); the Preview again after driving the sliders to
   specific non-default values so each kind's diagnostic overlay is captured
   too; the Elements section with an element selected; and the Files section.

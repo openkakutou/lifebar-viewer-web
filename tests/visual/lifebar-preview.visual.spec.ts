@@ -28,6 +28,11 @@ const perPlayerSectionsDir = path.resolve(
   "fixtures",
   "lifebar-pack-per-player-sections",
 );
+const turnedDir = path.resolve(
+  import.meta.dirname,
+  "fixtures",
+  "lifebar-pack-turned",
+);
 
 const PREVIEW_SELECTOR = ".preview-layout";
 const CANVAS_SELECTOR = ".preview-layout__canvas-host canvas";
@@ -129,6 +134,18 @@ test.describe("lifebar viewer screens", () => {
 
     await expect(page.locator(PREVIEW_SELECTOR)).toHaveScreenshot(
       "preview-with-states.png",
+    );
+  });
+
+  test("preview matches its baseline with frames scaled, turned and blended", async ({
+    page,
+  }) => {
+    await loadFixture(page, turnedDir);
+    await waitForPicture(page);
+    await waitForVisualReady(page);
+
+    await expect(page.locator(CANVAS_SELECTOR)).toHaveScreenshot(
+      "preview-turned.png",
     );
   });
 
